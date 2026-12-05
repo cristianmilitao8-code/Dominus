@@ -58,7 +58,8 @@ async function start(){
  if(re){note('Errore nella verifica del ruolo per '+(u.email||'account')+': '+re.message);console.error('DOMINUS user_roles:',re);return}
  if(!role){note('Account '+(u.email||'senza email')+' senza ruolo DOMINUS assegnato.');return}
  if(role.role!=='admin'){note('Account '+(u.email||'senza email')+' riconosciuto come '+role.role+', non come admin.');return}
- $('app').classList.remove('hidden');note('Accesso amministratore verificato.');await Promise.all([loadQuestions(),loadInvites(),loadAnswers(),loadRequests()]);\n setInterval(loadRequests,15000);
+ $('app').classList.remove('hidden');note('Accesso amministratore verificato.');await Promise.all([loadQuestions(),loadInvites(),loadAnswers(),loadRequests()]);
+ setInterval(loadRequests,15000);
 }
 async function loadQuestions(){
  const {data,error}=await db.from('dominus_questions').select('id,prompt,sort_order,is_active').order('sort_order').order('created_at');
