@@ -1,0 +1,147 @@
+
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>DOMINUS - Accesso</title>
+
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: #08090d;
+      color: white;
+      font-family: Arial, sans-serif;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 25px;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 420px;
+      text-align: center;
+    }
+
+    h1 {
+      font-size: 48px;
+      letter-spacing: 9px;
+      margin-bottom: 10px;
+    }
+
+    .subtitle {
+      color: #a51e35;
+      letter-spacing: 4px;
+      font-size: 12px;
+      margin-bottom: 55px;
+    }
+
+    h2 {
+      font-size: 25px;
+      margin-bottom: 35px;
+    }
+
+    input {
+      width: 100%;
+      padding: 17px;
+      margin-bottom: 18px;
+      background: #15171e;
+      border: 1px solid #383943;
+      border-radius: 7px;
+      color: white;
+      font-size: 16px;
+      outline: none;
+    }
+
+    input:focus {
+      border-color: #b51f39;
+    }
+
+    button {
+      width: 100%;
+      padding: 18px;
+      background: #a51e35;
+      color: white;
+      border: none;
+      border-radius: 7px;
+      font-size: 17px;
+      letter-spacing: 4px;
+      margin-top: 15px;
+      cursor: pointer;
+    }
+
+    .message {
+      color: #d7a4ac;
+      margin-top: 25px;
+      font-size: 14px;
+    }
+
+    a {
+      display: inline-block;
+      margin-top: 35px;
+      color: #999;
+      text-decoration: none;
+    }
+  </style>
+</head>
+
+<body>
+
+  <div class="container">
+
+    <h1>DOMINUS</h1>
+
+    <p class="subtitle">
+      IL SILENZIO HA UN PADRONE.
+    </p>
+
+    <h2>AREA RISERVATA</h2>
+
+    <form id="loginForm">
+
+      <input
+        type="email"
+        placeholder="Indirizzo email"
+        required
+      >
+
+      <input
+        type="password"
+        placeholder="Password"
+        required
+      >
+
+      <button type="submit">
+        ACCEDI
+      </button>
+
+    </form>
+
+    <p class="message" id="message">
+      Accesso riservato agli utenti autorizzati.
+    </p>
+
+    <a href="index.html">
+      TORNA ALL'INIZIO
+    </a>
+
+  </div>
+
+  <script>
+    document.getElementById("loginForm")
+      .addEventListener("submit", function(event) {
+        event.preventDefault();
+
+        document.getElementById("message").textContent =
+          "Sistema di autenticazione da configurare.";
+      });
+  </script>
+
+</body>
+</html>
