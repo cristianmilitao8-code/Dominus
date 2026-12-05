@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>DOMINUS | Invito</title>
+<style>
+*{box-sizing:border-box}body{margin:0;min-height:100vh;background:#08090d;color:#f4f4f6;font:15px Arial;display:grid;place-items:center;padding:22px}main{width:min(430px,100%);text-align:center}h1{font-size:42px;letter-spacing:8px;margin:0}small{display:block;color:#b3263c;letter-spacing:3px;margin:12px 0 42px}h2{font-size:22px;letter-spacing:2px}p{color:#a7a9b2;line-height:1.6}input{width:100%;padding:15px;margin:8px 0;background:#15171e;border:1px solid #383943;border-radius:7px;color:white;font-size:16px}button{width:100%;padding:16px;margin-top:12px;background:#a51e35;color:white;border:0;border-radius:7px;font-weight:bold;letter-spacing:2px;cursor:pointer}#msg{color:#e2b2ba;margin-top:22px;overflow-wrap:anywhere}
+</style></head><body><main><h1>DOMINUS</h1><small>INVITO PERSONALE</small><h2>ENTRA NEL SISTEMA</h2><p id="intro">Verifica del tuo invito in corso...</p>
+<form id="emailForm" hidden><input id="email" type="email" placeholder="La tua email" required><button>INVIA LINK DI ACCESSO</button></form>
+<button id="accept" hidden>ACCETTA INVITO</button><p id="msg"></p></main>
+<script type="module">
+import {createClient} from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+const URL='https://miqdferawseljirubpvr.supabase.co',KEY='sb_publishable_JNqRccYBM8q8jr6TBcEtZQ_MJ5SFf3R';
+const db=createClient(URL,KEY);const token=new URLSearchParams(location.search).get('token');const $=id=>document.getElementById(id);let inviteEmail=null;
+function msg(t){$('msg').textContent=t}
+async function call(action){const {data:{session}}=await db.auth.getSession();const headers={'Content-Type':'application/json','apikey':KEY};if(session?.access_token)headers.Authorization='Bearer '+session.access_token;const res=await fetch(URL+'/functions/v1/dominus-invite',{method:'POST',headers,body:JSON.stringify({token,action})});const body=await res.json();if(!res.ok)throw new Error(body.error||'Errore');return body}
+async function init(){if(!token){$('intro').textContent='Link incompleto.';return}try{const info=await call('inspect');inviteEmail=info.email;$('intro').textContent=inviteEmail?'Invito personale riservato a '+inviteEmail+'. Riceverai un link sicuro per accedere.':'Il tuo invito personale è valido. Inserisci la tua email per ricevere un link sicuro.';const {data:{session}}=await db.auth.getSession();if(session){$('accept').hidden=false;$('intro').textContent='Sei autenticato. Puoi completare il tuo invito.'}else{$('emailForm').hidden=false;if(inviteEmail){$('email').value=inviteEmail;$('email').readOnly=true}}}catch(e){$('intro').textContent=e.message}}
+$('emailForm').onsubmit=async e=>{e.preventDefault();const email=$('email').value.trim();if(inviteEmail&&email.toLowerCase()!==inviteEmail.toLowerCase())return msg('Usa l’indirizzo email a cui è destinato l’invito.');msg('Invio del link sicuro in corso...');const {error}=await db.auth.signInWithOtp({email,options:{emailRedirectTo:location.href,shouldCreateUser:true}});if(error)return msg(error.message);msg('Ti abbiamo inviato un link di accesso via email. Aprilo e poi torna su questa pagina per accettare l’invito.');$('emailForm').hidden=true};
+$('accept').onclick=async()=>{msg('Verifica e attivazione in corso...');try{await call('accept');msg('Invito accettato! Il tuo accesso DOMINUS è attivo.');$('accept').hidden=true;setTimeout(()=>location.href='index.html',1200)}catch(e){msg(e.message)}};
+init();
+</script></main></body></html>
