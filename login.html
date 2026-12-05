@@ -164,8 +164,10 @@ form.addEventListener('submit', async (event) => {
         return;
     }
 
+    const { data: { user } } = await supabase.auth.getUser();
+    const { data: role } = await supabase.from('user_roles').select('role').eq('user_id', user.id).maybeSingle();
     message.textContent = 'Accesso riuscito!';
-    window.location.href = 'index.html';
+    window.location.href = role?.role === 'admin' ? 'admin.html' : 'index.html';
 });
 </script>
 
