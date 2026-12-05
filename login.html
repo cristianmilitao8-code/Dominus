@@ -164,10 +164,24 @@ form.addEventListener('submit', async (event) => {
         return;
     }
 
-    const { data: { user } } = await supabase.auth.getUser();
-    const { data: role } = await supabase.from('user_roles').select('role').eq('user_id', user.id).maybeSingle();
-    message.textContent = 'Accesso riuscito!';
-    window.location.href = role?.role === 'admin' ? 'admin.html' : 'index.html';
+    const { data: { user }, error: userError } = await supabase.auth.getUser();
+    if (userError || !user) {
+        message.textContent = 'Accesso riuscito ma impossibile verificare l’account. Esci e riprova.';
+        console.error('DOMINUS getUser:', userError);
+        return;
+    }
+    const { data: role, error: roleError } = await supabase.from('user_roles').select('role').eq('user_id', user.id).maybeSingle();
+    if (roleError) {
+        message.textContent = 'Login riuscito, ma errore nella verifica del ruolo: ' + roleError.message;
+        console.error('DOMINUS user_roles:', roleError);
+        return;
+    }
+    if (!role) {
+        message.textContent = 'Login riuscito per ' + user.email + ', ma questo account non ha un ruolo DOMINUS assegnato.';
+        return;
+    }
+    message.textContent = 'Accesso riuscito. Apertura pannello...';
+    window.location.href = role.role === 'admin' ? 'admin.html' : 'index.html';
 });
 </script>
 
