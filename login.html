@@ -177,7 +177,22 @@ form.addEventListener('submit', async (event) => {
         return;
     }
     if (!role) {
-        message.textContent = 'Login riuscito per ' + user.email + ', ma questo account non ha un ruolo DOMINUS assegnato.';
+        const { data: { session } } = await supabase.auth.getSession();
+        const response = await fetch(SUPABASE_URL + '/functions/v1/dominus-invite', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'apikey': SUPABASE_KEY, Authorization: 'Bearer ' + session.access_token },
+            body: JSON.stringify({ action: 'status' })
+        });
+        const state = await response.json();
+        message.textContent = state.status === 'pending'
+          ? 'La tua registrazione è in attesa di approvazione dell’amministratore.'
+          : state.status === 'rejected'
+            ? 'La tua richiesta è stata rifiutata. Contatta l’amministratore.'
+            : 'Questo account non è ancora autorizzato. Usa il link personale ricevuto.';
+        return;
+    }
+    if (role.role !== 'admin' && role.role !== 'member') {
+        message.textContent = 'Account non autorizzato.';
         return;
     }
     message.textContent = 'Accesso riuscito. Apertura pannello...';
