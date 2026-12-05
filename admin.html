@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DOMINUS | Amministrazione</title>
+<script type="module" src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm"></script>
+<style>
+:root{color-scheme:dark;--bg:#08090d;--panel:#12141b;--line:#292d38;--red:#a51e35;--muted:#9a9eaa;--white:#f4f4f6}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--white);font:15px Arial,sans-serif}
+header{padding:26px 5vw;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:15px}
+h1{letter-spacing:7px;margin:0;font-size:26px}header small{display:block;color:#b3263c;letter-spacing:3px;margin-top:8px}
+main{width:min(1000px,92vw);margin:35px auto 70px}.top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+h2{font-size:20px;letter-spacing:2px;margin:0 0 18px}.muted{color:var(--muted)}.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:22px;margin-top:22px}
+input,textarea{width:100%;padding:14px;background:#090b10;border:1px solid #363b48;border-radius:7px;color:white;font:inherit;margin:8px 0 12px}
+textarea{min-height:90px;resize:vertical}button{border:0;border-radius:7px;padding:12px 16px;background:var(--red);color:white;font-weight:bold;cursor:pointer}
+button.secondary{background:#292d38}button.danger{background:#54202b}button:disabled{opacity:.5;cursor:wait}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.question,.invite{border-top:1px solid var(--line);padding:15px 0;display:flex;gap:14px;justify-content:space-between;align-items:center}.question p,.invite p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;flex:1}
+.status{font-size:12px;color:#d4a0a8}.link{font-size:12px;color:#c9cbd2;overflow-wrap:anywhere;max-width:100%}
+#notice{margin:15px 0;color:#e3b2b9;min-height:20px}.hidden{display:none!important}
+@media(max-width:600px){header{align-items:flex-start;flex-direction:column}.panel{padding:16px}.question,.invite{align-items:flex-start;flex-direction:column}}
+</style></head>
+<body>
+<header><div><h1>DOMINUS</h1><small>AREA AMMINISTRATORE</small></div><button id="logout" class="secondary">ESCI</button></header>
+<main>
+<div class="top"><div><h2>PANNELLO DI CONTROLLO</h2><div class="muted">Gestisci domande e inviti personali.</div></div></div>
+<div id="notice">Verifica autorizzazioni in corso...</div>
+<section id="app" class="hidden">
+<div class="panel">
+<h2>NUOVA DOMANDA</h2>
+<form id="questionForm"><textarea id="prompt" maxlength="1000" placeholder="Scrivi qui la domanda..." required></textarea><button type="submit">PUBBLICA DOMANDA</button></form>
+<div id="questions"></div>
+</div>
+<div class="panel">
+<h2>CREA INVITO PERSONALE</h2>
+<p class="muted">L'email è facoltativa. Il link non scade automaticamente e potrai revocarlo quando vuoi.</p>
+<form id="inviteForm"><input id="inviteEmail" type="email" placeholder="Email dell'invitato (facoltativa)"><button type="submit">GENERA LINK</button></form>
+<div id="newLink" class="hidden"><p>Link personale creato:</p><div id="linkValue" class="link"></div><button id="copyLink" type="button" class="secondary">COPIA LINK</button></div>
+<div id="invitations"></div>
+</div>
+</section>
+</main>
+<script type="module">
+import {createClient} from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+const db=createClient('https://miqdferawseljirubpvr.supabase.co','sb_publishable_JNqRccYBM8q8jr6TBcEtZQ_MJ5SFf3R');
+const $=id=>document.getElementById(id);let user=null;
+function note(t){$('notice').textContent=t}
+function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+async function start(){
+ const {data:{user:u},error}=await db.auth.getUser();if(error||!u){location.href='login.html';return}
+ user=u;const {data:role,error:re}=await db.from('user_roles').select('role').eq('user_id',u.id).maybeSingle();
+ if(re||role?.role!=='admin'){note('Accesso negato: questa area è riservata all’amministratore.');return}
+ $('app').classList.remove('hidden');note('Accesso amministratore verificato.');await Promise.all([loadQuestions(),loadInvites()]);
+}
+async function loadQuestions(){
+ const {data,error}=await db.from('dominus_questions').select('id,prompt,sort_order,is_active').order('sort_order').order('created_at');
+ if(error){note('Errore caricamento domande: '+error.message);return}
+ $('questions').innerHTML='<h2 style="margin-top:24px">DOMANDE ESISTENTI</h2>'+ (data.length?data.map(q=>`<div class="question"><p>${esc(q.prompt)}<br><span class="status">${q.is_active?'ATTIVA':'DISATTIVATA'}</span></p><div class="row"><button class="secondary" data-edit="${q.id}">MODIFICA</button><button class="secondary" data-toggle="${q.id}" data-active="${q.is_active}">${q.is_active?'DISATTIVA':'ATTIVA'}</button></div></div>`).join(''):'<p class="muted">Non hai ancora inserito domande.</p>');
+ $('questions').querySelectorAll('[data-edit]').forEach(b=>b.onclick=async()=>{const q=data.find(x=>x.id===b.dataset.edit);const v=prompt('Modifica la domanda:',q.prompt);if(v===null)return;if(!v.trim())return note('La domanda non può essere vuota.');const {error}=await db.from('dominus_questions').update({prompt:v.trim()}).eq('id',q.id);note(error?'Errore: '+error.message:'Domanda aggiornata.');await loadQuestions()});
+ $('questions').querySelectorAll('[data-toggle]').forEach(b=>b.onclick=async()=>{const {error}=await db.from('dominus_questions').update({is_active:b.dataset.active!=='true'}).eq('id',b.dataset.toggle);note(error?'Errore: '+error.message:'Stato della domanda aggiornato.');await loadQuestions()});
+}
+$('questionForm').onsubmit=async e=>{e.preventDefault();const promptText=$('prompt').value.trim();if(!promptText)return;const {data:latest}=await db.from('dominus_questions').select('sort_order').order('sort_order',{ascending:false}).limit(1).maybeSingle();const {error}=await db.from('dominus_questions').insert({prompt:promptText,sort_order:(latest?.sort_order??0)+1,created_by:user.id});if(error){note('Errore: '+error.message);return} $('prompt').value='';note('Domanda pubblicata.');await loadQuestions()};
+async function loadInvites(){
+ const {data,error}=await db.from('dominus_invitations').select('id,token,email,created_at,revoked_at,accepted_at').order('created_at',{ascending:false});
+ if(error){note('Errore caricamento inviti: '+error.message);return}
+ $('invitations').innerHTML='<h2 style="margin-top:24px">INVITI</h2>'+ (data.length?data.map(i=>{const state=i.revoked_at?'REVOCATO':i.accepted_at?'UTILIZZATO':'ATTIVO';return `<div class="invite"><div><p>${esc(i.email||'Invito senza email')}</p><span class="status">${state}</span></div><div class="row">${!i.revoked_at&&!i.accepted_at?`<button class="danger" data-revoke="${i.id}">REVOCA</button>`:''}</div></div>`}).join(''):'<p class="muted">Nessun invito creato.</p>');
+ $('invitations').querySelectorAll('[data-revoke]').forEach(b=>b.onclick=async()=>{if(!confirm('Revocare questo link? Non sarà più utilizzabile.'))return;const {error}=await db.from('dominus_invitations').update({revoked_at:new Date().toISOString()}).eq('id',b.dataset.revoke);note(error?'Errore: '+error.message:'Invito revocato.');await loadInvites()});
+}
+$('inviteForm').onsubmit=async e=>{e.preventDefault();const token=crypto.randomUUID();const email=$('inviteEmail').value.trim()||null;const {error}=await db.from('dominus_invitations').insert({token,email,created_by:user.id});if(error){note('Errore creazione invito: '+error.message);return}const url=location.origin+location.pathname.replace(/[^/]*$/,'')+'join.html?token='+token;$('linkValue').textContent=url;$('newLink').classList.remove('hidden');$('copyLink').onclick=async()=>{await navigator.clipboard.writeText(url);note('Link copiato.')} $('inviteEmail').value='';note('Invito creato.');await loadInvites()};
+$('logout').onclick=async()=>{await db.auth.signOut();location.href='login.html'};
+start();
+</script></body></html>
