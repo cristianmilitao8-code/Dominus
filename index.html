@@ -72,7 +72,16 @@ async function start(){
  user=u;
  const {data:role,error:re}=await db.from('user_roles').select('role').eq('user_id',u.id).maybeSingle();
  if(!re&&role?.role==='admin'){location.href='admin.html';return}
- $('app').classList.remove('hidden');note('Accesso effettuato come '+(u.email||'utente')+'.');await loadQuestions();
+ if(re||role?.role!=='member'){
+   try{
+    const {data:{session}}=await db.auth.getSession();
+    const res=await fetch('https://miqdferawseljirubpvr.supabase.co/functions/v1/dominus-invite',{method:'POST',headers:{'Content-Type':'application/json','apikey':'sb_publishable_JNqRccYBM8q8jr6TBcEtZ_QMJS5Ff3R',Authorization:'Bearer '+session.access_token},body:JSON.stringify({action:'status'})});
+    const state=await res.json();
+    note(state.status==='pending'?'La tua registrazione è in attesa di approvazione da parte dell’amministratore.':'Questo account non è ancora autorizzato a compilare un questionario. Apri il tuo link personale e invia la richiesta.');
+   }catch(e){note('Accesso non ancora autorizzato. Apri il tuo link personale.')}
+   $('signedOut').classList.remove('hidden');return;
+ }
+ $('app').classList.remove('hidden');note('Accesso autorizzato come '+(u.email||'utente')+'.');await loadQuestions();
 }
 $('logout').onclick=async()=>{await db.auth.signOut();location.href='login.html'};
 start();
