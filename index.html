@@ -50,7 +50,7 @@ async function loadQuestions(){
  ]);
  if(qe||ae){note('Errore nel caricamento: '+(qe||ae).message);return}
  const answerMap=new Map(answers.map(a=>[a.question_id,a]));
- if(!qs.length){$('questions').innerHTML='<p class="muted">Al momento non ci sono domande attive. Torna più tardi.</p>';return}
+ if(!qs.length){$('questions').innerHTML='<p class="muted">Questo invito non ha domande assegnate al momento. Contatta l’amministratore.</p>';return}
  $('questions').innerHTML=qs.map((q,i)=>{
   const old=answerMap.get(q.id);
   return '<div class="question"><h3>'+(i+1)+'. '+esc(q.prompt)+'</h3><textarea maxlength="5000" data-answer="'+q.id+'" placeholder="Scrivi qui la tua risposta...">'+esc(old?.answer||'')+'</textarea><div class="row"><button type="button" data-save="'+q.id+'">'+(old?'AGGIORNA RISPOSTA':'SALVA RISPOSTA')+'</button><span class="status" id="state-'+q.id+'">'+(old?'Risposta già salvata. Puoi modificarla.':'Non ancora inviata.')+'</span></div></div>';
