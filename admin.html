@@ -14,7 +14,7 @@ h2{font-size:20px;letter-spacing:2px;margin:0 0 18px}.muted{color:var(--muted)}.
 input,textarea{width:100%;padding:14px;background:#090b10;border:1px solid #363b48;border-radius:7px;color:white;font:inherit;margin:8px 0 12px}
 textarea{min-height:90px;resize:vertical}button{border:0;border-radius:7px;padding:12px 16px;background:var(--red);color:white;font-weight:bold;cursor:pointer}
 button.secondary{background:#292d38}button.danger{background:#54202b}button:disabled{opacity:.5;cursor:wait}
-.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.question,.invite{border-top:1px solid var(--line);padding:15px 0;display:flex;gap:14px;justify-content:space-between;align-items:center}.question p,.invite p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;flex:1}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.answer-person{border-top:1px solid var(--line);padding:18px 0}.answer-person h3{margin:0 0 10px;color:#f4f4f6;font-size:16px;overflow-wrap:anywhere}.answer-item{background:#090b10;border:1px solid var(--line);border-radius:8px;padding:14px;margin:10px 0}.answer-item p{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55;margin:9px 0}.question,.invite{border-top:1px solid var(--line);padding:15px 0;display:flex;gap:14px;justify-content:space-between;align-items:center}.question p,.invite p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;flex:1}
 .status{font-size:12px;color:#d4a0a8}.link{font-size:12px;color:#c9cbd2;overflow-wrap:anywhere;max-width:100%}
 #notice{margin:15px 0;color:#e3b2b9;min-height:20px}.hidden{display:none!important}
 @media(max-width:600px){header{align-items:flex-start;flex-direction:column}.panel{padding:16px}.question,.invite{align-items:flex-start;flex-direction:column}}
@@ -29,6 +29,12 @@ button.secondary{background:#292d38}button.danger{background:#54202b}button:disa
 <h2>NUOVA DOMANDA</h2>
 <form id="questionForm"><textarea id="prompt" maxlength="1000" placeholder="Scrivi qui la domanda..." required></textarea><button type="submit">PUBBLICA DOMANDA</button></form>
 <div id="questions"></div>
+</div>
+<div class="panel">
+<h2>RISPOSTE RICEVUTE</h2>
+<p class="muted">Le risposte inviate dagli invitati, raggruppate per persona. Puoi aggiornare l’elenco in qualsiasi momento.</p>
+<div class="row"><button id="refreshAnswers" type="button" class="secondary">AGGIORNA RISPOSTE</button><span id="answerCount" class="status"></span></div>
+<div id="answers"><p class="muted">Caricamento risposte...</p></div>
 </div>
 <div class="panel">
 <h2>CREA INVITO PERSONALE</h2>
@@ -51,7 +57,7 @@ async function start(){
  if(re){note('Errore nella verifica del ruolo per '+(u.email||'account')+': '+re.message);console.error('DOMINUS user_roles:',re);return}
  if(!role){note('Account '+(u.email||'senza email')+' senza ruolo DOMINUS assegnato.');return}
  if(role.role!=='admin'){note('Account '+(u.email||'senza email')+' riconosciuto come '+role.role+', non come admin.');return}
- $('app').classList.remove('hidden');note('Accesso amministratore verificato.');await Promise.all([loadQuestions(),loadInvites()]);
+ $('app').classList.remove('hidden');note('Accesso amministratore verificato.');await Promise.all([loadQuestions(),loadInvites(),loadAnswers()]);
 }
 async function loadQuestions(){
  const {data,error}=await db.from('dominus_questions').select('id,prompt,sort_order,is_active').order('sort_order').order('created_at');
@@ -61,6 +67,32 @@ async function loadQuestions(){
  $('questions').querySelectorAll('[data-toggle]').forEach(b=>b.onclick=async()=>{const {error}=await db.from('dominus_questions').update({is_active:b.dataset.active!=='true'}).eq('id',b.dataset.toggle);note(error?'Errore: '+error.message:'Stato della domanda aggiornato.');await loadQuestions()});
 }
 $('questionForm').onsubmit=async e=>{e.preventDefault();const promptText=$('prompt').value.trim();if(!promptText)return;const {data:latest}=await db.from('dominus_questions').select('sort_order').order('sort_order',{ascending:false}).limit(1).maybeSingle();const {error}=await db.from('dominus_questions').insert({prompt:promptText,sort_order:(latest?.sort_order??0)+1,created_by:user.id});if(error){note('Errore: '+error.message);return} $('prompt').value='';note('Domanda pubblicata.');await loadQuestions()};
+
+async function loadAnswers(){
+ const box=$('answers');box.innerHTML='<p class="muted">Caricamento risposte...</p>';
+ const [{data:answers,error:ae},{data:questions,error:qe},{data:invites,error:ie}]=await Promise.all([
+  db.from('dominus_answers').select('id,user_id,question_id,answer,created_at,updated_at').order('updated_at',{ascending:false}),
+  db.from('dominus_questions').select('id,prompt'),
+  db.from('dominus_invitations').select('email,accepted_by').not('accepted_by','is',null)
+ ]);
+ if(ae||qe||ie){box.innerHTML='<p class="status">Errore nel caricamento: '+esc((ae||qe||ie).message)+'</p>';return}
+ const qmap=new Map(questions.map(q=>[q.id,q.prompt]));
+ const emailMap=new Map(invites.filter(i=>i.accepted_by&&i.email).map(i=>[i.accepted_by,i.email]));
+ const groups=new Map();
+ for(const ans of answers){if(!groups.has(ans.user_id))groups.set(ans.user_id,[]);groups.get(ans.user_id).push(ans)}
+ $('answerCount').textContent=answers.length+' risposte · '+groups.size+' partecipanti';
+ if(!answers.length){box.innerHTML='<p class="muted">Non ci sono ancora risposte. Quando un invitato invierà il questionario, apparirà qui.</p>';return}
+ box.innerHTML=[...groups.entries()].map(([uid,list])=>{
+  const label=emailMap.get(uid)||('Partecipante · '+uid.slice(0,8));
+  return '<div class="answer-person"><h3>'+esc(label)+'</h3>'+list.map(ans=>{
+   const when=ans.updated_at||ans.created_at;
+   const date=when?new Date(when).toLocaleString('it-IT'):'Data non disponibile';
+   return '<div class="answer-item"><strong>'+esc(qmap.get(ans.question_id)||'Domanda non più disponibile')+'</strong><p>'+esc(ans.answer)+'</p><span class="status">Ultima modifica: '+esc(date)+'</span></div>';
+  }).join('')+'</div>';
+ }).join('');
+}
+$('refreshAnswers').onclick=loadAnswers;
+
 async function loadInvites(){
  const {data,error}=await db.from('dominus_invitations').select('id,token,email,created_at,revoked_at,accepted_at').order('created_at',{ascending:false});
  if(error){note('Errore caricamento inviti: '+error.message);return}
