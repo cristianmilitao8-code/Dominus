@@ -133,15 +133,42 @@
 
   </div>
 
-  <script>
-    document.getElementById("loginForm")
-      .addEventListener("submit", function(event) {
-        event.preventDefault();
+  
+<script type="module">
+import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 
-        document.getElementById("message").textContent =
-          "Sistema di autenticazione da configurare.";
-      });
-  </script>
+const SUPABASE_URL = 'https://miqdferawseljirubpvr.supabase.co';
+
+const SUPABASE_KEY = 'sb_publishable_JNqRccYBM8q8jr6TBcEtZQ_MJ5SFf3R';
+
+const supabase = createClient(SUPABASE_URL, SUPABASE_KEY);
+
+const form = document.getElementById('loginForm');
+const message = document.getElementById('message');
+
+const emailInput = form.querySelector('input[type="email"]');
+const passwordInput = form.querySelector('input[type="password"]');
+
+form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+
+    message.textContent = 'Accesso in corso...';
+
+    const { error } = await supabase.auth.signInWithPassword({
+        email: emailInput.value.trim(),
+        password: passwordInput.value
+    });
+
+    if (error) {
+        message.textContent = 'Errore: ' + error.message;
+        return;
+    }
+
+    message.textContent = 'Accesso riuscito!';
+    window.location.href = 'index.html';
+});
+</script>
+
 
 </body>
 </html>
