@@ -62,7 +62,7 @@ async function loadQuestions(){
  $('questions').innerHTML=qs.map((q,i)=>{
   const old=answerMap.get(q.id);
   const number=qs.filter(x=>!x.is_identification).findIndex(x=>x.id===q.id)+1;
-  const heading=q.is_identification?'IDENTIFICAZIONE':number+'. '+q.prompt;
+  const heading=q.is_identification?'IDENTIFICAZIONE · '+q.prompt:number+'. '+q.prompt;
   return '<div class="question"><h3>'+esc(heading)+'</h3><textarea maxlength="5000" data-answer="'+q.id+'" placeholder="Scrivi qui la tua risposta...">'+esc(old?.answer||'')+'</textarea><div class="row"><button type="button" class="secondary" data-save="'+q.id+'">SALVA ORA</button><span class="status" id="state-'+q.id+'">'+(old?'Risposta già salvata.':'Le modifiche si salvano automaticamente.')+'</span></div></div>';
  }).join('');
  $('questions').querySelectorAll('[data-answer]').forEach(area=>area.addEventListener('input',()=>{
