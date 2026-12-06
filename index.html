@@ -52,15 +52,18 @@ async function saveAnswer(qid,button){
 }
 async function loadQuestions(){
  const [{data:qs,error:qe},{data:answers,error:ae}]=await Promise.all([
-  db.from('dominus_questions').select('id,prompt,sort_order').eq('is_active',true).order('sort_order').order('created_at'),
+  db.from('dominus_questions').select('id,prompt,sort_order,is_identification').eq('is_active',true).order('sort_order').order('created_at'),
   db.from('dominus_answers').select('question_id,answer,updated_at').eq('user_id',user.id)
  ]);
  if(qe||ae){note('Errore nel caricamento: '+(qe||ae).message);return}
+ qs.sort((a,b)=>Number(!!b.is_identification)-Number(!!a.is_identification)||a.sort_order-b.sort_order);
  const answerMap=new Map(answers.map(a=>[a.question_id,a]));
  if(!qs.length){$('questions').innerHTML='<p class="muted">Questo link non ha domande assegnate. Contatta chi ti ha inviato l’invito.</p>';return}
  $('questions').innerHTML=qs.map((q,i)=>{
   const old=answerMap.get(q.id);
-  return '<div class="question"><h3>'+(i+1)+'. '+esc(q.prompt)+'</h3><textarea maxlength="5000" data-answer="'+q.id+'" placeholder="Scrivi qui la tua risposta...">'+esc(old?.answer||'')+'</textarea><div class="row"><button type="button" class="secondary" data-save="'+q.id+'">SALVA ORA</button><span class="status" id="state-'+q.id+'">'+(old?'Risposta già salvata.':'Le modifiche si salvano automaticamente.')+'</span></div></div>';
+  const number=qs.filter(x=>!x.is_identification).findIndex(x=>x.id===q.id)+1;
+  const heading=q.is_identification?'IDENTIFICAZIONE':number+'. '+q.prompt;
+  return '<div class="question"><h3>'+esc(heading)+'</h3><textarea maxlength="5000" data-answer="'+q.id+'" placeholder="Scrivi qui la tua risposta...">'+esc(old?.answer||'')+'</textarea><div class="row"><button type="button" class="secondary" data-save="'+q.id+'">SALVA ORA</button><span class="status" id="state-'+q.id+'">'+(old?'Risposta già salvata.':'Le modifiche si salvano automaticamente.')+'</span></div></div>';
  }).join('');
  $('questions').querySelectorAll('[data-answer]').forEach(area=>area.addEventListener('input',()=>{
   const qid=area.dataset.answer;const state=$('state-'+qid);state.textContent='Modifica in corso, salvataggio tra un istante...';
