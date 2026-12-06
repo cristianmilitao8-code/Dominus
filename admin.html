@@ -100,7 +100,7 @@ async function loadAnswers(){
  const box=$('answers');box.innerHTML='<p class="muted">Caricamento risposte...</p>';
  const [{data:answers,error:ae},{data:questions,error:qe},{data:invites,error:ie}]=await Promise.all([
   db.from('dominus_answers').select('id,user_id,question_id,answer,created_at,updated_at').order('updated_at',{ascending:false}),
-  db.from('dominus_questions').select('id,prompt'),
+  db.from('dominus_questions').select('id,prompt,is_identification'),
   db.from('dominus_invitations').select('email,accepted_by').not('accepted_by','is',null)
  ]);
  if(ae||qe||ie){box.innerHTML='<p class="status">Errore nel caricamento: '+esc((ae||qe||ie).message)+'</p>';return}
