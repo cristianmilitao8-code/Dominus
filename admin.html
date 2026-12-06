@@ -70,17 +70,6 @@ async function loadQuestions(){
 }
 $('questionForm').onsubmit=async e=>{e.preventDefault();const promptText=$('prompt').value.trim();if(!promptText)return;const {data:latest}=await db.from('dominus_questions').select('sort_order').order('sort_order',{ascending:false}).limit(1).maybeSingle();const {error}=await db.from('dominus_questions').insert({prompt:promptText,sort_order:(latest?.sort_order??0)+1,created_by:user.id});if(error){note('Errore: '+error.message);return} $('prompt').value='';note('Domanda pubblicata.');await loadQuestions()};
 
-async function loadRequests(){
- const box=$('pendingRequests');if(!box)return;
- const {data:rows,error}=await db.from('dominus_registration_requests').select('id,email,requested_at').eq('status','pending').order('requested_at',{ascending:true});
- if(error){box.innerHTML='<p class="status">Errore richieste: '+esc(error.message)+'</p>';return}
- $('approvalPanel').classList.remove('hidden');$('pendingCount').textContent=rows.length?'('+rows.length+' in attesa)':'(nessuna in attesa)';
- if(!rows.length){box.innerHTML='<p class="muted">Non ci sono nuove richieste di accesso.</p>';return}
- box.innerHTML=rows.map(r=>'<div class="invite"><div><p>'+esc(r.email)+'</p><span class="status">Richiesta: '+esc(new Date(r.requested_at).toLocaleString('it-IT'))+'</span></div><div class="row"><button data-approve="'+r.id+'">ACCETTA</button><button class="danger" data-reject="'+r.id+'">RIFIUTA</button></div></div>').join('');
- const decide=async(id,action,button)=>{button.disabled=true;const {data:{session}}=await db.auth.getSession();try{const res=await fetch('https://miqdferawseljirubpvr.supabase.co/functions/v1/dominus-invite',{method:'POST',headers:{'Content-Type':'application/json','apikey':'sb_publishable_JNqRccYBM8q8jr6TBcEtZQ_MJ5SFf3R',Authorization:'Bearer '+session.access_token},body:JSON.stringify({action,requestId:id})});const result=await res.json();if(!res.ok)throw new Error(result.error||'Operazione non riuscita');note(action==='approve'?'Accesso approvato. L’invitato può ora entrare nel questionario.':'Richiesta rifiutata.');await Promise.all([loadRequests(),loadInvites()]);}catch(e){note(e.message);button.disabled=false}};
- box.querySelectorAll('[data-approve]').forEach(b=>b.onclick=()=>decide(b.dataset.approve,'approve',b));
- box.querySelectorAll('[data-reject]').forEach(b=>b.onclick=()=>{if(confirm('Rifiutare questa richiesta di accesso?'))decide(b.dataset.reject,'reject',b)});
-}
 async function loadAnswers(){
  const box=$('answers');box.innerHTML='<p class="muted">Caricamento risposte...</p>';
  const [{data:answers,error:ae},{data:questions,error:qe},{data:invites,error:ie}]=await Promise.all([
