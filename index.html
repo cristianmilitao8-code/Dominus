@@ -27,12 +27,14 @@ button.secondary{background:#292d38}.status{font-size:12px;color:#d4a0a8;margin-
 <section id="app" class="hidden">
 <div class="panel" id="identificationPanel">
 <h2>IDENTIFICAZIONE</h2>
+<p class="muted">Per proseguire con il questionario, ti chiediamo cortesemente di completare questa sezione: la compilazione è obbligatoria.</p>
 <div id="identification"><p class="muted">Caricamento...</p></div>
 </div>
 <div class="panel">
 <h2>LE TUE DOMANDE</h2>
 <p class="muted">Le risposte vengono salvate automaticamente mentre scrivi. Puoi tornare su questa pagina dallo stesso browser per continuare.</p>
-<div id="questions"><p class="muted">Caricamento...</p></div>
+<p class="muted" id="questionLock">Per accedere alle domande, completa prima tutti i campi dell’identificazione.</p>
+<div id="questions" class="hidden"><p class="muted">Caricamento...</p></div>
 </div>
 </section>
 </main>
@@ -62,6 +64,12 @@ function renderQuestion(q,number,container){
  container.insertAdjacentHTML('beforeend','<div class="question"><h3>'+esc(heading)+'</h3><textarea maxlength="5000" data-answer="'+q.id+'" placeholder="Scrivi qui la tua risposta...">'+esc(old?.answer||'')+'</textarea><div class="row"><button type="button" class="secondary" data-save="'+q.id+'">SALVA ORA</button><span class="status" id="state-'+q.id+'">'+(old?'Risposta già salvata.':'Le modifiche si salvano automaticamente.')+'</span></div></div>');
 }
 let answerMap=new Map();
+function updateQuestionAccess(){
+ const required=[...document.querySelectorAll("#identification [data-answer]")];
+ const complete=required.length===0||required.every(area=>area.value.trim().length>0);
+ $("questions").classList.toggle("hidden",!complete);
+ $("questionLock").classList.toggle("hidden",complete);
+}
 async function loadQuestions(){
  const [{data:qs,error:qe},{data:answers,error:ae}]=await Promise.all([
   db.from('dominus_questions').select('id,prompt,sort_order,is_identification').eq('is_active',true).order('sort_order').order('created_at'),
@@ -83,9 +91,11 @@ async function loadQuestions(){
  regular.forEach((q,i)=>renderQuestion(q,i+1,$('questions')));
  $('app').querySelectorAll('[data-answer]').forEach(area=>area.addEventListener('input',()=>{
   const qid=area.dataset.answer;const state=$('state-'+qid);state.textContent='Modifica in corso, salvataggio tra un istante...';
+  updateQuestionAccess();
   clearTimeout(timers.get(qid));timers.set(qid,setTimeout(()=>saveAnswer(qid,null),850));
  }));
- $('app').querySelectorAll('[data-save]').forEach(btn=>btn.onclick=async()=>{const qid=btn.dataset.save;clearTimeout(timers.get(qid));await saveAnswer(qid,btn)});
+ $('app').querySelectorAll('[data-save]').forEach(btn=>btn.onclick=async()=>{const qid=btn.dataset.save;clearTimeout(timers.get(qid));await saveAnswer(qid,btn);updateQuestionAccess()});
+ updateQuestionAccess();
 }
 async function start(){
  const {data:{user:u},error}=await db.auth.getUser();
