@@ -24,7 +24,6 @@ button.secondary{background:#292d38}button.danger{background:#54202b}button:disa
 <main>
 <div class="top"><div><h2>PANNELLO DI CONTROLLO</h2><div class="muted">Gestisci domande e inviti personali.</div></div></div>
 <div id="notice">Verifica autorizzazioni in corso...</div>
-<div id="approvalPanel" class="panel hidden"><h2>RICHIESTE DI ACCESSO <span id="pendingCount" class="status"></span></h2><p class="muted">Le nuove registrazioni compaiono qui automaticamente. Solo dopo la tua approvazione l'invitato potrà vedere il questionario.</p><div id="pendingRequests"><p class="muted">Nessuna richiesta in attesa.</p></div></div>
 <section id="app" class="hidden">
 <div class="panel">
 <h2>NUOVA DOMANDA</h2>
@@ -39,7 +38,7 @@ button.secondary{background:#292d38}button.danger{background:#54202b}button:disa
 </div>
 <div class="panel">
 <h2>CREA INVITO PERSONALE</h2>
-<p class="muted">L'email è facoltativa. Il link non scade automaticamente e potrai revocarlo quando vuoi.</p>
+<p class="muted">L'email è facoltativa. Quando l'invitato apre il link personale, il questionario si attiva automaticamente senza registrazione. Il link non scade e puoi revocarlo quando vuoi.</p>
 <form id="inviteForm"><input id="inviteEmail" type="email" placeholder="Email dell'invitato (facoltativa)"><div id="inviteQuestions" class="assignment-list"><p class="muted">Caricamento domande...</p></div><button id="createInviteButton" type="button">GENERA LINK PERSONALE</button></form>
 <div id="newLink" class="hidden"><p>Link personale creato:</p><div id="linkValue" class="link"></div><button id="copyLink" type="button" class="secondary">COPIA LINK</button></div>
 <div id="invitations"></div>
@@ -58,8 +57,7 @@ async function start(){
  if(re){note('Errore nella verifica del ruolo per '+(u.email||'account')+': '+re.message);console.error('DOMINUS user_roles:',re);return}
  if(!role){note('Account '+(u.email||'senza email')+' senza ruolo DOMINUS assegnato.');return}
  if(role.role!=='admin'){note('Account '+(u.email||'senza email')+' riconosciuto come '+role.role+', non come admin.');return}
- $('app').classList.remove('hidden');note('Accesso amministratore verificato.');await Promise.all([loadQuestions(),loadInvites(),loadAnswers(),loadRequests()]);
- setInterval(loadRequests,15000);
+ $('app').classList.remove('hidden');note('Accesso amministratore verificato.');await Promise.all([loadQuestions(),loadInvites(),loadAnswers()]);
 }
 async function loadQuestions(){
  const {data,error}=await db.from('dominus_questions').select('id,prompt,sort_order,is_active').order('sort_order').order('created_at');
@@ -79,7 +77,7 @@ async function loadRequests(){
  $('approvalPanel').classList.remove('hidden');$('pendingCount').textContent=rows.length?'('+rows.length+' in attesa)':'(nessuna in attesa)';
  if(!rows.length){box.innerHTML='<p class="muted">Non ci sono nuove richieste di accesso.</p>';return}
  box.innerHTML=rows.map(r=>'<div class="invite"><div><p>'+esc(r.email)+'</p><span class="status">Richiesta: '+esc(new Date(r.requested_at).toLocaleString('it-IT'))+'</span></div><div class="row"><button data-approve="'+r.id+'">ACCETTA</button><button class="danger" data-reject="'+r.id+'">RIFIUTA</button></div></div>').join('');
- const decide=async(id,action,button)=>{button.disabled=true;const {data:{session}}=await db.auth.getSession();try{const res=await fetch('https://miqdferawseljirubpvr.supabase.co/functions/v1/dominus-invite',{method:'POST',headers:{'Content-Type':'application/json','apikey':'sb_publishable_JNqRccYBM8q8jr6TBcEtZ_QMJS5Ff3R',Authorization:'Bearer '+session.access_token},body:JSON.stringify({action,requestId:id})});const result=await res.json();if(!res.ok)throw new Error(result.error||'Operazione non riuscita');note(action==='approve'?'Accesso approvato. L’invitato può ora entrare nel questionario.':'Richiesta rifiutata.');await Promise.all([loadRequests(),loadInvites()]);}catch(e){note(e.message);button.disabled=false}};
+ const decide=async(id,action,button)=>{button.disabled=true;const {data:{session}}=await db.auth.getSession();try{const res=await fetch('https://miqdferawseljirubpvr.supabase.co/functions/v1/dominus-invite',{method:'POST',headers:{'Content-Type':'application/json','apikey':'sb_publishable_JNqRccYBM8q8jr6TBcEtZQ_MJ5SFf3R',Authorization:'Bearer '+session.access_token},body:JSON.stringify({action,requestId:id})});const result=await res.json();if(!res.ok)throw new Error(result.error||'Operazione non riuscita');note(action==='approve'?'Accesso approvato. L’invitato può ora entrare nel questionario.':'Richiesta rifiutata.');await Promise.all([loadRequests(),loadInvites()]);}catch(e){note(e.message);button.disabled=false}};
  box.querySelectorAll('[data-approve]').forEach(b=>b.onclick=()=>decide(b.dataset.approve,'approve',b));
  box.querySelectorAll('[data-reject]').forEach(b=>b.onclick=()=>{if(confirm('Rifiutare questa richiesta di accesso?'))decide(b.dataset.reject,'reject',b)});
 }
