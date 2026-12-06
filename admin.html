@@ -96,6 +96,15 @@ async function loadQuestions(){
 }
 $('questionForm').onsubmit=async e=>{e.preventDefault();const promptText=$('prompt').value.trim();if(!promptText)return;const {data:latest}=await db.from('dominus_questions').select('sort_order').order('sort_order',{ascending:false}).limit(1).maybeSingle();const {error}=await db.from('dominus_questions').insert({prompt:promptText,sort_order:(latest?.sort_order??0)+1,created_by:user.id});if(error){note('Errore: '+error.message);return} $('prompt').value='';note('Domanda pubblicata.');await loadQuestions()};
 
+function formatAnswer(value){
+ try{
+  const parsed=JSON.parse(value);
+  if(parsed&&typeof parsed==='object'&&!Array.isArray(parsed)){
+   return Object.entries(parsed).map(([k,v])=>'<p><strong>'+esc(k)+':</strong> '+esc(v)+'</p>').join('');
+  }
+ }catch{}
+ return '<p>'+esc(value)+'</p>';
+}
 async function loadAnswers(){
  const box=$('answers');box.innerHTML='<p class="muted">Caricamento risposte...</p>';
  const [{data:answers,error:ae},{data:questions,error:qe},{data:invites,error:ie}]=await Promise.all([
@@ -115,7 +124,7 @@ async function loadAnswers(){
   return '<div class="answer-person"><h3>'+esc(label)+'</h3>'+list.map(ans=>{
    const when=ans.updated_at||ans.created_at;
    const date=when?new Date(when).toLocaleString('it-IT'):'Data non disponibile';
-   return '<div class="answer-item"><strong>'+esc(qmap.get(ans.question_id)||'Domanda non più disponibile')+'</strong><p>'+esc(ans.answer)+'</p><span class="status">Ultima modifica: '+esc(date)+'</span></div>';
+   return '<div class="answer-item"><strong>'+esc(qmap.get(ans.question_id)||'Domanda non più disponibile')+'</strong>'+formatAnswer(ans.answer)+'<span class="status">Ultima modifica: '+esc(date)+'</span></div>';
   }).join('')+'</div>';
  }).join('');
 }
