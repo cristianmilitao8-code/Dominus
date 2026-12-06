@@ -3,7 +3,6 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>DOMINUS | Questionario</title>
-<script type="module" src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm"></script>
 <style>
 :root{color-scheme:dark;--bg:#08090d;--panel:#12141b;--line:#292d38;--red:#a51e35;--muted:#9a9eaa;--white:#f4f4f6}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--white);font:15px Arial,sans-serif}
@@ -20,31 +19,37 @@ button.secondary{background:#292d38}.status{font-size:12px;color:#d4a0a8;margin-
 @media(max-width:600px){header{align-items:flex-start;flex-direction:column}.panel{padding:16px}}
 </style></head>
 <body>
-<header><div><h1>DOMINUS</h1><small>AREA RISERVATA · QUESTIONARIO</small></div><button id="logout" class="secondary">ESCI</button></header>
+<header><div><h1>DOMINUS</h1><small>QUESTIONARIO PERSONALE</small></div><button id="logout" class="secondary" hidden>ESCI</button></header>
 <main>
 <h2>NON TUTTO DEVE ESSERE ASCOLTATO.</h2>
 <p class="muted">Ogni domanda nasconde una verità. Ogni risposta lascia un segno.</p>
-<div id="notice">Verifica accesso in corso...</div>
-<section id="app" class="hidden">
- <div class="panel">
-  <h2>LE TUE DOMANDE</h2>
-  <p class="muted">Le tue risposte sono private e possono essere modificate in seguito. Ricordati di salvare ogni risposta.</p>
-  <div id="questions"><p class="muted">Caricamento...</p></div>
- </div>
-</section>
-<section id="signedOut" class="panel hidden">
- <p>Per partecipare devi prima accedere con l’indirizzo email associato al tuo invito.</p>
- <a href="login.html" style="color:#e5aab4">VAI ALL’ACCESSO</a>
-</section>
+<div id="notice">Verifica del tuo invito...</div>
+<section id="app" class="hidden"><div class="panel">
+<h2>LE TUE DOMANDE</h2>
+<p class="muted">Le risposte vengono salvate automaticamente mentre scrivi. Puoi tornare su questa pagina dallo stesso browser per continuare.</p>
+<div id="questions"><p class="muted">Caricamento...</p></div>
+</div></section>
 </main>
 <script type="module">
 import {createClient} from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 const SUPABASE_URL='https://miqdferawseljirubpvr.supabase.co';
 const SUPABASE_KEY='sb_publishable_JNqRccYBM8q8jr6TBcEtZQ_MJ5SFf3R';
 const db=createClient(SUPABASE_URL,SUPABASE_KEY);
-const $=id=>document.getElementById(id);let user=null;
+const $=id=>document.getElementById(id);let user=null;const timers=new Map();
 function note(t){$('notice').textContent=t}
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+async function saveAnswer(qid,button){
+ const area=$('questions').querySelector('[data-answer="'+qid+'"]'),state=$('state-'+qid);
+ if(!area)return;
+ const value=area.value.trim();
+ if(!value){state.textContent='Risposta vuota: niente da salvare.';return}
+ if(button)button.disabled=true;state.textContent='Salvataggio automatico...';
+ const {error}=await db.from('dominus_answers').upsert({user_id:user.id,question_id:qid,answer:value,updated_at:new Date().toISOString()},{onConflict:'user_id,question_id'});
+ if(button)button.disabled=false;
+ if(error){state.textContent='Errore di salvataggio: '+error.message;return}
+ if(button)button.textContent='SALVATO';
+ state.textContent='Salvato. Puoi continuare o modificare la risposta.';
+}
 async function loadQuestions(){
  const [{data:qs,error:qe},{data:answers,error:ae}]=await Promise.all([
   db.from('dominus_questions').select('id,prompt,sort_order').eq('is_active',true).order('sort_order').order('created_at'),
@@ -52,40 +57,29 @@ async function loadQuestions(){
  ]);
  if(qe||ae){note('Errore nel caricamento: '+(qe||ae).message);return}
  const answerMap=new Map(answers.map(a=>[a.question_id,a]));
- if(!qs.length){$('questions').innerHTML='<p class="muted">Questo invito non ha domande assegnate al momento. Contatta l’amministratore.</p>';return}
+ if(!qs.length){$('questions').innerHTML='<p class="muted">Questo link non ha domande assegnate. Contatta chi ti ha inviato l’invito.</p>';return}
  $('questions').innerHTML=qs.map((q,i)=>{
   const old=answerMap.get(q.id);
-  return '<div class="question"><h3>'+(i+1)+'. '+esc(q.prompt)+'</h3><textarea maxlength="5000" data-answer="'+q.id+'" placeholder="Scrivi qui la tua risposta...">'+esc(old?.answer||'')+'</textarea><div class="row"><button type="button" data-save="'+q.id+'">'+(old?'AGGIORNA RISPOSTA':'SALVA RISPOSTA')+'</button><span class="status" id="state-'+q.id+'">'+(old?'Risposta già salvata. Puoi modificarla.':'Non ancora inviata.')+'</span></div></div>';
+  return '<div class="question"><h3>'+(i+1)+'. '+esc(q.prompt)+'</h3><textarea maxlength="5000" data-answer="'+q.id+'" placeholder="Scrivi qui la tua risposta...">'+esc(old?.answer||'')+'</textarea><div class="row"><button type="button" class="secondary" data-save="'+q.id+'">SALVA ORA</button><span class="status" id="state-'+q.id+'">'+(old?'Risposta già salvata.':'Le modifiche si salvano automaticamente.')+'</span></div></div>';
  }).join('');
- $('questions').querySelectorAll('[data-save]').forEach(btn=>btn.onclick=async()=>{
-  const qid=btn.dataset.save,area=$('questions').querySelector('[data-answer="'+qid+'"]'),value=area.value.trim(),state=$('state-'+qid);
-  if(!value){state.textContent='Scrivi una risposta prima di salvarla.';return}
-  btn.disabled=true;state.textContent='Salvataggio in corso...';
-  const {error}=await db.from('dominus_answers').upsert({user_id:user.id,question_id:qid,answer:value,updated_at:new Date().toISOString()},{onConflict:'user_id,question_id'});
-  btn.disabled=false;
-  if(error){state.textContent='Errore: '+error.message;return}
-  btn.textContent='AGGIORNA RISPOSTA';state.textContent='Risposta salvata. Puoi modificarla quando vuoi.';
-  note('Le tue risposte sono state aggiornate.');
- });
+ $('questions').querySelectorAll('[data-answer]').forEach(area=>area.addEventListener('input',()=>{
+  const qid=area.dataset.answer;const state=$('state-'+qid);state.textContent='Modifica in corso, salvataggio tra un istante...';
+  clearTimeout(timers.get(qid));timers.set(qid,setTimeout(()=>saveAnswer(qid,null),850));
+ }));
+ $('questions').querySelectorAll('[data-save]').forEach(btn=>btn.onclick=async()=>{const qid=btn.dataset.save;clearTimeout(timers.get(qid));await saveAnswer(qid,btn)});
 }
 async function start(){
  const {data:{user:u},error}=await db.auth.getUser();
- if(error||!u){$('signedOut').classList.remove('hidden');note('Accesso richiesto.');return}
+ if(error||!u){note('Per compilare il questionario devi aprire il tuo link personale.');return}
  user=u;
  const {data:role,error:re}=await db.from('user_roles').select('role').eq('user_id',u.id).maybeSingle();
  if(!re&&role?.role==='admin'){location.href='admin.html';return}
- if(re||role?.role!=='member'){
-   try{
-    const {data:{session}}=await db.auth.getSession();
-    const res=await fetch('https://miqdferawseljirubpvr.supabase.co/functions/v1/dominus-invite',{method:'POST',headers:{'Content-Type':'application/json','apikey':SUPABASE_KEY,Authorization:'Bearer '+session.access_token},body:JSON.stringify({action:'status'})});
-    const state=await res.json();
-    note(state.status==='pending'?'La tua registrazione è in attesa di approvazione da parte dell’amministratore.':'Questo account non è ancora autorizzato a compilare un questionario. Apri il tuo link personale e invia la richiesta.');
-   }catch(e){note('Accesso non ancora autorizzato. Apri il tuo link personale.')}
-   $('signedOut').classList.remove('hidden');return;
- }
- $('app').classList.remove('hidden');note('Accesso autorizzato come '+(u.email||'utente')+'.');await loadQuestions();
+ if(re||role?.role!=='member'){note('Questo dispositivo non ha un invito DOMINUS attivo. Riapri il link personale che hai ricevuto.');return}
+ if(u.is_anonymous){$('logout').hidden=true;note('Invito verificato. Le tue risposte sono private.');}
+ else{$('logout').hidden=false;note('Accesso autorizzato.');}
+ $('app').classList.remove('hidden');await loadQuestions();
 }
-$('logout').onclick=async()=>{await db.auth.signOut();location.href='login.html'};
+$('logout').onclick=async()=>{await db.auth.signOut();location.href='join.html'};
 start();
 </script>
 </body></html>
