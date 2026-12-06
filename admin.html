@@ -26,6 +26,11 @@ button.secondary{background:#292d38}button.danger{background:#54202b}button:disa
 <div id="notice">Verifica autorizzazioni in corso...</div>
 <section id="app" class="hidden">
 <div class="panel">
+<h2>IDENTIFICAZIONE</h2>
+<p class="muted">Scrivi qui il testo che ogni invitato vedrà come prima parte del questionario. La risposta sarà salvata insieme alle altre.</p>
+<form id="identificationForm"><textarea id="identificationPrompt" maxlength="1000" placeholder="Scrivi cosa deve inserire la persona..." required></textarea><button type="submit">SALVA IDENTIFICAZIONE</button><span id="identificationStatus" class="status"></span></form>
+</div>
+<div class="panel">
 <h2>NUOVA DOMANDA</h2>
 <form id="questionForm"><textarea id="prompt" maxlength="1000" placeholder="Scrivi qui la domanda..." required></textarea><button type="submit">PUBBLICA DOMANDA</button></form>
 <div id="questions"></div>
@@ -48,7 +53,7 @@ button.secondary{background:#292d38}button.danger{background:#54202b}button:disa
 <script type="module">
 import {createClient} from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 const db=createClient('https://miqdferawseljirubpvr.supabase.co','sb_publishable_JNqRccYBM8q8jr6TBcEtZQ_MJ5SFf3R');
-const $=id=>document.getElementById(id);let user=null;
+const $=id=>document.getElementById(id);let user=null;let identificationId=null;
 function note(t){$('notice').textContent=t}
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 async function start(){
@@ -57,15 +62,36 @@ async function start(){
  if(re){note('Errore nella verifica del ruolo per '+(u.email||'account')+': '+re.message);console.error('DOMINUS user_roles:',re);return}
  if(!role){note('Account '+(u.email||'senza email')+' senza ruolo DOMINUS assegnato.');return}
  if(role.role!=='admin'){note('Account '+(u.email||'senza email')+' riconosciuto come '+role.role+', non come admin.');return}
- $('app').classList.remove('hidden');note('Accesso amministratore verificato.');await Promise.all([loadQuestions(),loadInvites(),loadAnswers()]);
+ $('app').classList.remove('hidden');note('Accesso amministratore verificato.');await Promise.all([loadIdentification(),loadQuestions(),loadInvites(),loadAnswers()]);
 }
+async function loadIdentification(){
+ const {data,error}=await db.from('dominus_questions').select('id,prompt').eq('is_identification',true).maybeSingle();
+ if(error){$('identificationStatus').textContent='Errore: '+error.message;return}
+ identificationId=data?.id||null;
+ $('identificationPrompt').value=data?.prompt||'';
+ $('identificationStatus').textContent=data?'Identificazione configurata.':'Non ancora configurata.';
+}
+$('identificationForm').onsubmit=async e=>{
+ e.preventDefault();
+ const prompt=$('identificationPrompt').value.trim();
+ if(!prompt){$('identificationStatus').textContent='Scrivi il testo dell’identificazione.';return}
+ const payload={prompt,is_identification:true,is_active:true,sort_order:-2147483648,created_by:user.id};
+ const result=identificationId
+  ? await db.from('dominus_questions').update(payload).eq('id',identificationId)
+  : await db.from('dominus_questions').insert(payload).select('id').single();
+ if(result.error){$('identificationStatus').textContent='Errore: '+result.error.message;return}
+ if(!identificationId)identificationId=result.data.id;
+ $('identificationStatus').textContent='Identificazione salvata. Sarà la prima voce dei nuovi inviti.';
+ await loadQuestions();
+};
 async function loadQuestions(){
- const {data,error}=await db.from('dominus_questions').select('id,prompt,sort_order,is_active').order('sort_order').order('created_at');
+ const {data,error}=await db.from('dominus_questions').select('id,prompt,sort_order,is_active,is_identification').order('sort_order').order('created_at');
  if(error){note('Errore caricamento domande: '+error.message);return}
- $('questions').innerHTML='<h2 style="margin-top:24px">DOMANDE ESISTENTI</h2>'+ (data.length?data.map(q=>`<div class="question"><p>${esc(q.prompt)}<br><span class="status">${q.is_active?'ATTIVA':'DISATTIVATA'}</span></p><div class="row"><button class="secondary" data-edit="${q.id}">MODIFICA</button><button class="secondary" data-toggle="${q.id}" data-active="${q.is_active}">${q.is_active?'DISATTIVA':'ATTIVA'}</button></div></div>`).join(''):'<p class="muted">Non hai ancora inserito domande.</p>');
+ const regular=data.filter(q=>!q.is_identification);
+ $('questions').innerHTML='<h2 style="margin-top:24px">DOMANDE ESISTENTI</h2>'+ (regular.length?regular.map(q=>`<div class="question"><p>${esc(q.prompt)}<br><span class="status">${q.is_active?'ATTIVA':'DISATTIVATA'}</span></p><div class="row"><button class="secondary" data-edit="${q.id}">MODIFICA</button><button class="secondary" data-toggle="${q.id}" data-active="${q.is_active}">${q.is_active?'DISATTIVA':'ATTIVA'}</button></div></div>`).join(''):'<p class="muted">Non hai ancora inserito domande.</p>');
  $('questions').querySelectorAll('[data-edit]').forEach(b=>b.onclick=async()=>{const q=data.find(x=>x.id===b.dataset.edit);const v=window.prompt('Modifica la domanda:',q.prompt);if(v===null)return;if(!v.trim())return note('La domanda non può essere vuota.');const {error}=await db.from('dominus_questions').update({prompt:v.trim()}).eq('id',q.id);note(error?'Errore: '+error.message:'Domanda aggiornata.');await loadQuestions()});
  $('questions').querySelectorAll('[data-toggle]').forEach(b=>b.onclick=async()=>{const {error}=await db.from('dominus_questions').update({is_active:b.dataset.active!=='true'}).eq('id',b.dataset.toggle);note(error?'Errore: '+error.message:'Stato della domanda aggiornato.');await loadQuestions()});
- const active=data.filter(q=>q.is_active);
+ const active=regular.filter(q=>q.is_active);
  $('inviteQuestions').innerHTML='<p class="assignment-help">Scegli le domande che vedrà questa persona. Puoi creare un questionario diverso per ogni invitato.</p>'+(active.length?active.map(q=>'<label class="assignment-option"><input type="checkbox" name="assignedQuestion" value="'+q.id+'" checked><span>'+esc(q.prompt)+'</span></label>').join(''):'<p class="muted">Attiva almeno una domanda prima di creare un invito.</p>');
 }
 $('questionForm').onsubmit=async e=>{e.preventDefault();const promptText=$('prompt').value.trim();if(!promptText)return;const {data:latest}=await db.from('dominus_questions').select('sort_order').order('sort_order',{ascending:false}).limit(1).maybeSingle();const {error}=await db.from('dominus_questions').insert({prompt:promptText,sort_order:(latest?.sort_order??0)+1,created_by:user.id});if(error){note('Errore: '+error.message);return} $('prompt').value='';note('Domanda pubblicata.');await loadQuestions()};
@@ -78,7 +104,7 @@ async function loadAnswers(){
   db.from('dominus_invitations').select('email,accepted_by').not('accepted_by','is',null)
  ]);
  if(ae||qe||ie){box.innerHTML='<p class="status">Errore nel caricamento: '+esc((ae||qe||ie).message)+'</p>';return}
- const qmap=new Map(questions.map(q=>[q.id,q.prompt]));
+ const qmap=new Map(questions.map(q=>[q.id,q.is_identification?'IDENTIFICAZIONE · '+q.prompt:q.prompt]));
  const emailMap=new Map(invites.filter(i=>i.accepted_by&&i.email).map(i=>[i.accepted_by,i.email]));
  const groups=new Map();
  for(const ans of answers){if(!groups.has(ans.user_id))groups.set(ans.user_id,[]);groups.get(ans.user_id).push(ans)}
@@ -101,7 +127,7 @@ async function loadInvites(){
  $('invitations').innerHTML='<h2 style="margin-top:24px">INVITI</h2>'+ (data.length?data.map(i=>{const state=i.revoked_at?'REVOCATO':i.accepted_at?'UTILIZZATO':'ATTIVO';return `<div class="invite"><div><p>${esc(i.email||'Invito senza email')}</p><span class="status">${state}</span></div><div class="row">${!i.revoked_at&&!i.accepted_at?`<button class="danger" data-revoke="${i.id}">REVOCA</button>`:''}</div></div>`}).join(''):'<p class="muted">Nessun invito creato.</p>');
  $('invitations').querySelectorAll('[data-revoke]').forEach(b=>b.onclick=async()=>{if(!confirm('Revocare questo link? Non sarà più utilizzabile.'))return;const {error}=await db.from('dominus_invitations').update({revoked_at:new Date().toISOString()}).eq('id',b.dataset.revoke);note(error?'Errore: '+error.message:'Invito revocato.');await loadInvites()});
 }
-$('createInviteButton').onclick=async e=>{e.preventDefault();const submit=$('createInviteButton');submit.disabled=true;try{const selected=[...$('inviteQuestions').querySelectorAll('input[name="assignedQuestion"]:checked')].map(x=>x.value);if(!selected.length)throw new Error('Seleziona almeno una domanda per questo invitato.');const email=$('inviteEmail').value.trim()||null;if(email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))throw new Error('Controlla l’indirizzo email oppure lascia il campo vuoto.');const token=(crypto.randomUUID?crypto.randomUUID():([1e7]+-1e3+-4e3+-8e3+-1e11).replace(/[018]/g,c=>(c^crypto.getRandomValues(new Uint8Array(1))[0]&15>>c/4).toString(16)));note('Creazione del link personale in corso...');const {data:invitation,error}=await db.from('dominus_invitations').insert({token,email,created_by:user.id}).select('id').single();if(error)throw new Error('Errore creazione invito: '+error.message);const assignments=selected.map(question_id=>({invitation_id:invitation.id,question_id}));const {error:assignmentError}=await db.from('dominus_invitation_questions').insert(assignments);if(assignmentError){await db.from('dominus_invitations').delete().eq('id',invitation.id);throw new Error('Errore assegnazione domande: '+assignmentError.message)}const url=location.origin+location.pathname.replace(/[^/]*$/,'')+'join.html?token='+token;$('linkValue').textContent=url;$('newLink').classList.remove('hidden');$('copyLink').onclick=async()=>{try{await navigator.clipboard.writeText(url);note('Link copiato.')}catch{note('Link creato. Copialo manualmente dal riquadro.')}};$('inviteEmail').value='';note('Invito creato con '+selected.length+' domande assegnate.');await loadInvites()}catch(err){note(err.message||'Errore imprevisto durante la creazione del link.');console.error('DOMINUS invite error:',err)}finally{submit.disabled=false}};
+$('createInviteButton').onclick=async e=>{e.preventDefault();const submit=$('createInviteButton');submit.disabled=true;try{const selected=[...$('inviteQuestions').querySelectorAll('input[name="assignedQuestion"]:checked')].map(x=>x.value);if(!selected.length)throw new Error('Seleziona almeno una domanda per questo invitato.');if(!identificationId)throw new Error('Prima scrivi e salva la sezione IDENTIFICAZIONE.');selected.unshift(identificationId);const email=$('inviteEmail').value.trim()||null;if(email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))throw new Error('Controlla l’indirizzo email oppure lascia il campo vuoto.');const token=(crypto.randomUUID?crypto.randomUUID():([1e7]+-1e3+-4e3+-8e3+-1e11).replace(/[018]/g,c=>(c^crypto.getRandomValues(new Uint8Array(1))[0]&15>>c/4).toString(16)));note('Creazione del link personale in corso...');const {data:invitation,error}=await db.from('dominus_invitations').insert({token,email,created_by:user.id}).select('id').single();if(error)throw new Error('Errore creazione invito: '+error.message);const assignments=selected.map(question_id=>({invitation_id:invitation.id,question_id}));const {error:assignmentError}=await db.from('dominus_invitation_questions').insert(assignments);if(assignmentError){await db.from('dominus_invitations').delete().eq('id',invitation.id);throw new Error('Errore assegnazione domande: '+assignmentError.message)}const url=location.origin+location.pathname.replace(/[^/]*$/,'')+'join.html?token='+token;$('linkValue').textContent=url;$('newLink').classList.remove('hidden');$('copyLink').onclick=async()=>{try{await navigator.clipboard.writeText(url);note('Link copiato.')}catch{note('Link creato. Copialo manualmente dal riquadro.')}};$('inviteEmail').value='';note('Invito creato con '+selected.length+' domande assegnate.');await loadInvites()}catch(err){note(err.message||'Errore imprevisto durante la creazione del link.');console.error('DOMINUS invite error:',err)}finally{submit.disabled=false}};
 $('logout').onclick=async()=>{await db.auth.signOut();location.href='login.html'};
 start();
 </script></body></html>
