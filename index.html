@@ -68,9 +68,7 @@ async function loadQuestions(){
   db.from('dominus_answers').select('question_id,answer,updated_at').eq('user_id',user.id)
  ]);
  if(qe||ae){note('Errore nel caricamento: '+(qe||ae).message);return}
- const assignedIds = await db.from('dominus_invites').select('question_ids').eq('user_id',user.id).maybeSingle();
- const selected = assignedIds.data?.question_ids;
- const visibleQs = Array.isArray(selected) ? qs.filter(q=>selected.includes(q.id)) : qs;
+ const visibleQs = qs;
  answerMap=new Map(answers.map(a=>[a.question_id,a]));
  const identification=visibleQs.filter(q=>q.is_identification);
  const regular=visibleQs.filter(q=>!q.is_identification);
