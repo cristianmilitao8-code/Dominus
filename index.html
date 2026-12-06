@@ -46,6 +46,15 @@ const db=createClient(SUPABASE_URL,SUPABASE_KEY);
 const $=id=>document.getElementById(id);let user=null;const timers=new Map();
 function note(t){$('notice').textContent=t}
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function validIdentificationField(label,value){
+ const v=value.trim();
+ if(/^email$/i.test(label))return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
+ if(/^(nome|cognome)$/i.test(label)){
+  return v.length>=2 && v.length<=50 && /^[\p{L}\p{M}]+(?:[ '\u2019-][\p{L}\p{M}]+)*$/u.test(v) && !/(.)\1{3,}/iu.test(v);
+ }
+ if(/codice/i.test(label))return /^[A-Za-z0-9-]{4,24}$/.test(v);
+ return v.length>=2 && v.length<=100 && !/(.)\1{5,}/iu.test(v);
+}
 async function saveAnswer(qid,button){
  const state=$('state-'+qid);
  const fields=[...document.querySelectorAll('[data-ident-field="'+qid+'"]')];
@@ -56,8 +65,12 @@ async function saveAnswer(qid,button){
   const entries=fields.map(f=>[f.dataset.label,f.value.trim()]);
   const missing=entries.find(([,v])=>!v);
   if(missing){state.textContent='Completa tutti i campi dell’identificazione prima di proseguire.';return}
-  const email=entries.find(([k])=>/^email$/i.test(k));
-  if(email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email[1])){state.textContent='Inserisci un indirizzo email valido.';return}
+  const invalid=entries.find(([label,v])=>!validIdentificationField(label,v));
+  if(invalid){
+   const label=invalid[0];
+   state.textContent=/^email$/i.test(label)?'Inserisci un indirizzo email valido.':/^(nome|cognome)$/i.test(label)?'Inserisci un '+label.toLowerCase()+' valido, usando solo lettere.':/codice/i.test(label)?'Il codice deve contenere da 4 a 24 caratteri: lettere, numeri o trattini.':'Controlla il formato del campo '+label+'.';
+   return;
+  }
   value=JSON.stringify(Object.fromEntries(entries));
  }else value=area.value.trim();
  if(!value){state.textContent='Risposta vuota: niente da salvare.';return}
@@ -83,7 +96,7 @@ function renderQuestion(q,number,container){
 let answerMap=new Map();
 function updateQuestionAccess(){
  const required=[...document.querySelectorAll("#identification [data-ident-field]")];
- const complete=required.length===0||required.every(area=>area.value.trim().length>0&&(!/^email$/i.test(area.dataset.label)||/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(area.value.trim())));
+ const complete=required.length===0||required.every(area=>validIdentificationField(area.dataset.label,area.value));
  $("questions").classList.toggle("hidden",!complete);
  $("questionLock").classList.toggle("hidden",complete);
 }
