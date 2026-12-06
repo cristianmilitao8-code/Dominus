@@ -57,7 +57,7 @@ async function saveAnswer(qid,button){
   const missing=entries.find(([,v])=>!v);
   if(missing){state.textContent='Completa tutti i campi dell’identificazione prima di proseguire.';return}
   const email=entries.find(([k])=>/^email$/i.test(k));
-  if(email&&!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email[1])){state.textContent='Inserisci un indirizzo email valido.';return}
+  if(email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email[1])){state.textContent='Inserisci un indirizzo email valido.';return}
   value=JSON.stringify(Object.fromEntries(entries));
  }else value=area.value.trim();
  if(!value){state.textContent='Risposta vuota: niente da salvare.';return}
@@ -72,7 +72,7 @@ function renderQuestion(q,number,container){
  const old=answerMap.get(q.id);
  const heading=q.is_identification?q.prompt:number+'. '+q.prompt;
  if(q.is_identification){
-  const labels=q.prompt.split(/\\r?\\n/).map(x=>x.trim().replace(/:$/,'')).filter(Boolean).map(x=>/^password$/i.test(x)?'Codice identificativo':x);
+  const labels=q.prompt.split(/\r?\n/).map(x=>x.trim().replace(/:$/,'')).filter(Boolean).map(x=>/^password$/i.test(x)?'Codice identificativo':x);
   let values={};try{values=JSON.parse(old?.answer||'{}')}catch{}
   const fields=labels.map((label,i)=>'<label style="display:block;margin:12px 0 6px;color:#c5c7d0">'+esc(label)+'</label><input required data-ident-field="'+q.id+'" data-label="'+esc(label)+'" type="'+(/^email$/i.test(label)?'email':'text')+'" maxlength="250" style="width:100%;padding:13px;background:#090b10;border:1px solid #363b48;border-radius:7px;color:white;font:inherit" placeholder="Inserisci '+esc(label.toLowerCase())+'" value="'+esc(values[label]||'')+'">').join('');
   container.insertAdjacentHTML('beforeend','<div class="question"><h3>'+esc(heading)+'</h3>'+fields+'<div class="row"><button type="button" class="secondary" data-save="'+q.id+'">SALVA ORA</button><span class="status" id="state-'+q.id+'">'+(old?'Risposta già salvata.':'Tutti i campi sono obbligatori.')+'</span></div></div>');
@@ -83,7 +83,7 @@ function renderQuestion(q,number,container){
 let answerMap=new Map();
 function updateQuestionAccess(){
  const required=[...document.querySelectorAll("#identification [data-ident-field]")];
- const complete=required.length===0||required.every(area=>area.value.trim().length>0&&(!/^email$/i.test(area.dataset.label)||/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(area.value.trim())));
+ const complete=required.length===0||required.every(area=>area.value.trim().length>0&&(!/^email$/i.test(area.dataset.label)||/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(area.value.trim())));
  $("questions").classList.toggle("hidden",!complete);
  $("questionLock").classList.toggle("hidden",complete);
 }
