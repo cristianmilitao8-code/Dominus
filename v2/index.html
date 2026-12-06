@@ -32,8 +32,9 @@ label.choice{display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-b
 <div class="panel"><h2>RISPOSTE DEI PARTECIPANTI</h2><button id="refreshAnswers" class="secondary">AGGIORNA</button><div id="answers"></div></div>
 </section>
 </main>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" onerror="document.getElementById('notice').textContent='Errore: impossibile caricare la libreria di accesso. Riprova tra poco.'"></script>
 <script>
+if(!window.supabase || typeof window.supabase.createClient!=='function'){document.getElementById('notice').textContent='Errore: libreria Supabase non caricata.';throw new Error('Supabase SDK non disponibile')}
 const {createClient}=window.supabase;
 const URL='https://miqdferawseljirubpvr.supabase.co';
 const KEY='sb_publishable_JNqRccYBM8q8jr6TBcEtZQ_MJS5Ff3R';
