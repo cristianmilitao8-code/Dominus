@@ -24,11 +24,17 @@ button.secondary{background:#292d38}.status{font-size:12px;color:#d4a0a8;margin-
 <h2>NON TUTTO DEVE ESSERE ASCOLTATO.</h2>
 <p class="muted">Ogni domanda nasconde una verità. Ogni risposta lascia un segno.</p>
 <div id="notice">Verifica del tuo invito...</div>
-<section id="app" class="hidden"><div class="panel">
+<section id="app" class="hidden">
+<div class="panel" id="identificationPanel">
+<h2>IDENTIFICAZIONE</h2>
+<div id="identification"><p class="muted">Caricamento...</p></div>
+</div>
+<div class="panel">
 <h2>LE TUE DOMANDE</h2>
 <p class="muted">Le risposte vengono salvate automaticamente mentre scrivi. Puoi tornare su questa pagina dallo stesso browser per continuare.</p>
 <div id="questions"><p class="muted">Caricamento...</p></div>
-</div></section>
+</div>
+</section>
 </main>
 <script type="module">
 import {createClient} from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
@@ -39,7 +45,7 @@ const $=id=>document.getElementById(id);let user=null;const timers=new Map();
 function note(t){$('notice').textContent=t}
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 async function saveAnswer(qid,button){
- const area=$('questions').querySelector('[data-answer="'+qid+'"]'),state=$('state-'+qid);
+ const area=document.querySelector('[data-answer="'+qid+'"]'),state=$('state-'+qid);
  if(!area)return;
  const value=area.value.trim();
  if(!value){state.textContent='Risposta vuota: niente da salvare.';return}
@@ -50,26 +56,38 @@ async function saveAnswer(qid,button){
  if(button)button.textContent='SALVATO';
  state.textContent='Salvato. Puoi continuare o modificare la risposta.';
 }
+function renderQuestion(q,number,container){
+ const old=answerMap.get(q.id);
+ const heading=q.is_identification?q.prompt:number+'. '+q.prompt;
+ container.insertAdjacentHTML('beforeend','<div class="question"><h3>'+esc(heading)+'</h3><textarea maxlength="5000" data-answer="'+q.id+'" placeholder="Scrivi qui la tua risposta...">'+esc(old?.answer||'')+'</textarea><div class="row"><button type="button" class="secondary" data-save="'+q.id+'">SALVA ORA</button><span class="status" id="state-'+q.id+'">'+(old?'Risposta già salvata.':'Le modifiche si salvano automaticamente.')+'</span></div></div>');
+}
+let answerMap=new Map();
 async function loadQuestions(){
  const [{data:qs,error:qe},{data:answers,error:ae}]=await Promise.all([
   db.from('dominus_questions').select('id,prompt,sort_order,is_identification').eq('is_active',true).order('sort_order').order('created_at'),
   db.from('dominus_answers').select('question_id,answer,updated_at').eq('user_id',user.id)
  ]);
  if(qe||ae){note('Errore nel caricamento: '+(qe||ae).message);return}
- qs.sort((a,b)=>Number(!!b.is_identification)-Number(!!a.is_identification)||a.sort_order-b.sort_order);
- const answerMap=new Map(answers.map(a=>[a.question_id,a]));
- if(!qs.length){$('questions').innerHTML='<p class="muted">Questo link non ha domande assegnate. Contatta chi ti ha inviato l’invito.</p>';return}
- $('questions').innerHTML=qs.map((q,i)=>{
-  const old=answerMap.get(q.id);
-  const number=qs.filter(x=>!x.is_identification).findIndex(x=>x.id===q.id)+1;
-  const heading=q.is_identification?'IDENTIFICAZIONE · '+q.prompt:number+'. '+q.prompt;
-  return '<div class="question"><h3>'+esc(heading)+'</h3><textarea maxlength="5000" data-answer="'+q.id+'" placeholder="Scrivi qui la tua risposta...">'+esc(old?.answer||'')+'</textarea><div class="row"><button type="button" class="secondary" data-save="'+q.id+'">SALVA ORA</button><span class="status" id="state-'+q.id+'">'+(old?'Risposta già salvata.':'Le modifiche si salvano automaticamente.')+'</span></div></div>';
- }).join('');
- $('questions').querySelectorAll('[data-answer]').forEach(area=>area.addEventListener('input',()=>{
+ const assignedIds = await db.from('dominus_invites').select('question_ids').eq('user_id',user.id).maybeSingle();
+ const selected = assignedIds.data?.question_ids;
+ const visibleQs = Array.isArray(selected) ? qs.filter(q=>selected.includes(q.id)) : qs;
+ answerMap=new Map(answers.map(a=>[a.question_id,a]));
+ const identification=visibleQs.filter(q=>q.is_identification);
+ const regular=visibleQs.filter(q=>!q.is_identification);
+ $('identification').innerHTML='';
+ $('questions').innerHTML='';
+ if(identification.length){
+  identification.forEach(q=>renderQuestion(q,0,$('identification')));
+ }else{
+  $('identificationPanel').classList.add('hidden');
+ }
+ if(!regular.length){$('questions').innerHTML='<p class="muted">Non ci sono altre domande assegnate.</p>';}
+ regular.forEach((q,i)=>renderQuestion(q,i+1,$('questions')));
+ $('app').querySelectorAll('[data-answer]').forEach(area=>area.addEventListener('input',()=>{
   const qid=area.dataset.answer;const state=$('state-'+qid);state.textContent='Modifica in corso, salvataggio tra un istante...';
   clearTimeout(timers.get(qid));timers.set(qid,setTimeout(()=>saveAnswer(qid,null),850));
  }));
- $('questions').querySelectorAll('[data-save]').forEach(btn=>btn.onclick=async()=>{const qid=btn.dataset.save;clearTimeout(timers.get(qid));await saveAnswer(qid,btn)});
+ $('app').querySelectorAll('[data-save]').forEach(btn=>btn.onclick=async()=>{const qid=btn.dataset.save;clearTimeout(timers.get(qid));await saveAnswer(qid,btn)});
 }
 async function start(){
  const {data:{user:u},error}=await db.auth.getUser();
