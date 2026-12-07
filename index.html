@@ -32,7 +32,7 @@ button.secondary{background:#292d38}.status{font-size:12px;color:#d4a0a8;margin-
 </div>
 <div class="panel">
 <h2>LE TUE DOMANDE</h2>
-<p class="muted">Le risposte vengono salvate automaticamente mentre scrivi. Puoi tornare su questa pagina dallo stesso browser per continuare.</p>
+<p class="muted">Le risposte vengono salvate automaticamente mentre scrivi. Quando invii una sezione, non potrai più modificarla.</p>
 <p class="muted" id="questionLock">Per accedere alle domande, completa prima tutti i campi dell’identificazione.</p>
 <div id="questions" class="hidden"><p class="muted">Caricamento...</p></div>
 </div>
@@ -74,6 +74,13 @@ function validateIdentification(label,value){
  if(/codice/i.test(label))return /^[A-Za-z0-9-]{4,32}$/.test(v)?'':'Inserisci un codice valido (4-32 lettere o numeri).';
  return v.length>=2&&v.length<=150&&!/(.)\1{7,}/iu.test(v)?'':'Inserisci una risposta valida.';
 }
+function renderIdentificationSummary(container,steps){
+ container.innerHTML='<div class="question"><h3>IDENTIFICAZIONE COMPLETATA</h3>'+steps.map(step=>'<p><strong>'+esc(step.label)+':</strong> '+esc(step.value)+'</p>').join('')+'<span class="status">Identificazione inviata. Non è più possibile modificarla.</span></div>';
+ container.dataset.complete='true';
+}
+function renderRegularSummary(container,questions){
+ container.innerHTML='<div class="question"><h3>QUESTIONARIO INVIATO</h3><p class="muted">Le tue risposte sono state registrate. Dopo l’invio non è più possibile modificarle.</p>'+questions.map((q,i)=>'<div style="border-top:1px solid #292d38;padding:14px 0"><h3>'+(i+1)+'. '+esc(q.prompt)+'</h3><p style="white-space:pre-wrap;line-height:1.6">'+esc(answerMap.get(q.id)?.answer||'')+'</p></div>').join('')+'<span class="status">Invio completato.</span></div>';
+}
 function renderQuestion(q,number,container){
  const old=answerMap.get(q.id);
  if(q.is_identification){
@@ -84,6 +91,7 @@ function renderQuestion(q,number,container){
   }
   if(!fields.length)fields.push('Identificazione');
   const steps=fields.map(label=>({label,value:String(values[label]??'')}));
+  if(submissionStatus.identification_completed_at){renderIdentificationSummary(container,steps);return;}
   container.innerHTML='<div class="question"><div id="identStep"></div><div class="row"><button type="button" class="secondary" id="identBack" hidden>INDIETRO</button><button type="button" id="identNext">AVANTI</button></div><span class="status" id="state-'+q.id+'">Completa un campo alla volta.</span></div>';
   container.dataset.complete=String(steps.every(s=>!validateIdentification(s.label,s.value)));
   let current=0;
@@ -113,7 +121,13 @@ function renderQuestion(q,number,container){
    if(error){$('state-'+q.id).textContent='Errore di salvataggio: '+error.message;return}
    answerMap.set(q.id,{question_id:q.id,answer:JSON.stringify(data)});
    if(current<steps.length-1){current++;draw();$('state-'+q.id).textContent='Campo salvato.';}
-   else{container.dataset.complete='true';$('state-'+q.id).textContent='Identificazione completata e salvata.';updateQuestionAccess();}
+   else{
+    const {data:completedAt,error:completeError}=await db.rpc('complete_dominus_section',{p_section:'identification'});
+    if(completeError){$('state-'+q.id).textContent='Errore nel completamento: '+completeError.message;return}
+    submissionStatus.identification_completed_at=completedAt||new Date().toISOString();
+    renderIdentificationSummary(container,steps);
+    updateQuestionAccess();
+   }
   };
   draw();
   return;
@@ -124,8 +138,9 @@ function renderQuestion(q,number,container){
 function renderRegularWizard(questions){
  const container=$('questions');
  if(!questions.length){container.innerHTML='<p class="muted">Non ci sono altre domande assegnate.</p>';return}
- let current=0;
  container.classList.remove('hidden');
+ if(submissionStatus.questionnaire_completed_at){renderRegularSummary(container,questions);return;}
+ let current=0;
  const draw=()=>{
   const q=questions[current],old=answerMap.get(q.id),progress=Math.round((current+1)/questions.length*100);
   container.innerHTML='<div class="question"><p class="muted">DOMANDA '+(current+1)+' DI '+questions.length+' · '+progress+'%</p><div style="height:6px;background:#292d38;border-radius:8px;overflow:hidden;margin:12px 0 22px"><div style="height:6px;width:'+progress+'%;background:#a51e35"></div></div><h3>'+esc(q.prompt)+'</h3><textarea maxlength="5000" data-answer="'+q.id+'" placeholder="Scrivi qui quello che senti...">'+esc(old?.answer||'')+'</textarea><div class="row"><button type="button" class="secondary" id="regularBack" '+(current===0?'hidden':'')+'>INDIETRO</button><button type="button" id="regularNext">'+(current===questions.length-1?'COMPLETA':'AVANTI')+'</button></div><span class="status" id="state-'+q.id+'">'+(old?'Risposta già salvata. Le modifiche vengono salvate automaticamente.':'Scrivi con calma. La risposta viene salvata automaticamente.')+'</span></div>';
@@ -150,7 +165,10 @@ function renderRegularWizard(questions){
    answerMap.set(q.id,{question_id:q.id,answer:area.value});
    if(current<questions.length-1){current++;draw()}
    else{
-    container.innerHTML='<div class="question"><h3>HAI COMPLETATO QUESTA SEZIONE.</h3><p class="muted">Le tue tre risposte sono state salvate. Puoi rileggerle e modificarle quando vuoi.</p><button type="button" id="editRegularAnswers" class="secondary">MODIFICA LE RISPOSTE</button><span class="status">Questionario salvato.</span></div>';$('editRegularAnswers').onclick=()=>{current=0;draw()};
+    const {data:completedAt,error:completeError}=await db.rpc('complete_dominus_section',{p_section:'questionnaire'});
+    if(completeError){$('state-'+q.id).textContent='Errore nell’invio: '+completeError.message;return}
+    submissionStatus.questionnaire_completed_at=completedAt||new Date().toISOString();
+    renderRegularSummary(container,questions);
    }
   };
  };
@@ -158,6 +176,7 @@ function renderRegularWizard(questions){
 }
 
 let answerMap=new Map();
+let submissionStatus={identification_completed_at:null,questionnaire_completed_at:null};
 function updateQuestionAccess(){
  const identification=$('identification');
  const complete=!identification.querySelector('#identNext')||identification.dataset.complete==='true';
@@ -165,11 +184,13 @@ function updateQuestionAccess(){
  $('questionLock').classList.toggle('hidden',complete);
 }
 async function loadQuestions(){
- const [{data:qs,error:qe},{data:answers,error:ae}]=await Promise.all([
+ const [{data:qs,error:qe},{data:answers,error:ae},{data:status,error:se}]=await Promise.all([
   db.from('dominus_questions').select('id,prompt,sort_order,is_identification').eq('is_active',true).order('sort_order').order('created_at'),
-  db.from('dominus_answers').select('question_id,answer,updated_at').eq('user_id',user.id)
+  db.from('dominus_answers').select('question_id,answer,updated_at').eq('user_id',user.id),
+  db.from('dominus_submission_status').select('identification_completed_at,questionnaire_completed_at').eq('user_id',user.id).maybeSingle()
  ]);
- if(qe||ae){note('Errore nel caricamento: '+(qe||ae).message);return}
+ if(qe||ae||se){note('Errore nel caricamento: '+(qe||ae||se).message);return}
+ submissionStatus=status||{identification_completed_at:null,questionnaire_completed_at:null};
  const visibleQs=qs||[];
  answerMap=new Map((answers||[]).map(a=>[a.question_id,a]));
  const identification=visibleQs.filter(q=>q.is_identification);
