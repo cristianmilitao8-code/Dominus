@@ -28,7 +28,7 @@ button.secondary{background:#292d38}button.danger{background:#54202b}button:disa
 <div class="panel">
 <h2>IDENTIFICAZIONE · PRIMA DEL QUESTIONARIO</h2>
 <p class="muted">Scrivi qui il testo che ogni invitato vedrà come prima parte del questionario. La risposta sarà salvata insieme alle altre.</p>
-<form id="identificationForm"><textarea id="identificationPrompt" maxlength="1000" placeholder="Scrivi cosa deve inserire la persona..." required></textarea><button type="submit">SALVA IDENTIFICAZIONE</button><span id="identificationStatus" class="status"></span></form>
+<form id="identificationForm"><p class="assignment-help">Inserisci separatamente i quattro campi che l’invitato dovrà compilare, nell’ordine in cui vuoi mostrarli.</p><label for="identificationField1">1. Primo campo</label><input id="identificationField1" maxlength="100" placeholder="Es. Nome" required><label for="identificationField2">2. Secondo campo</label><input id="identificationField2" maxlength="100" placeholder="Es. Cognome" required><label for="identificationField3">3. Terzo campo</label><input id="identificationField3" maxlength="100" placeholder="Es. Email" required><label for="identificationField4">4. Quarto campo</label><input id="identificationField4" maxlength="100" placeholder="Es. Codice identificativo" required><button type="submit">SALVA IDENTIFICAZIONE</button><span id="identificationStatus" class="status"></span></form>
 </div>
 <div class="panel">
 <h2>NUOVA DOMANDA</h2>
@@ -68,20 +68,22 @@ async function loadIdentification(){
  const {data,error}=await db.from('dominus_questions').select('id,prompt').eq('is_identification',true).maybeSingle();
  if(error){$('identificationStatus').textContent='Errore: '+error.message;return}
  identificationId=data?.id||null;
- $('identificationPrompt').value=data?.prompt||'';
- $('identificationStatus').textContent=data?'Identificazione configurata.':'Non ancora configurata.';
+ const fields=String(data?.prompt||'').split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+ for(let i=1;i<=4;i++)$('identificationField'+i).value=fields[i-1]||'';
+ $('identificationStatus').textContent=data?'Identificazione configurata.':'Inserisci i quattro campi e salvali.';
 }
 $('identificationForm').onsubmit=async e=>{
  e.preventDefault();
- const prompt=$('identificationPrompt').value.trim();
- if(!prompt){$('identificationStatus').textContent='Scrivi il testo dell’identificazione.';return}
- const payload={prompt,is_identification:true,is_active:true,sort_order:-2147483648,created_by:user.id};
+ const fields=[1,2,3,4].map(i=>$('identificationField'+i).value.trim());
+ if(fields.some(x=>!x)){$('identificationStatus').textContent='Compila tutte e quattro le caselle.';return}
+ if(new Set(fields.map(x=>x.toLocaleLowerCase('it'))).size!==4){$('identificationStatus').textContent='Usa quattro campi diversi.';return}
+ const payload={prompt:fields.join('\n'),is_identification:true,is_active:true,sort_order:-2147483648,created_by:user.id};
  const result=identificationId
   ? await db.from('dominus_questions').update(payload).eq('id',identificationId)
   : await db.from('dominus_questions').insert(payload).select('id').single();
  if(result.error){$('identificationStatus').textContent='Errore: '+result.error.message;return}
  if(!identificationId)identificationId=result.data.id;
- $('identificationStatus').textContent='Identificazione salvata. Sarà la prima voce dei nuovi inviti.';
+ $('identificationStatus').textContent='Identificazione salvata. I quattro campi appariranno uno alla volta.';
  await loadQuestions();
 };
 async function loadQuestions(){
