@@ -49,7 +49,7 @@ function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&l
 async function saveAnswer(qid,button){
  const state=$('state-'+qid);
  const area=document.querySelector('[data-answer="'+qid+'"]');
- if(!area)return;
+ if(!area)return false;
  const value=area.value.trim();
  if(!value){if(state)state.textContent='Questo campo è obbligatorio.';return false}
  if(button)button.disabled=true;
@@ -62,17 +62,17 @@ async function saveAnswer(qid,button){
  return true;
 }
 function identificationFields(prompt){
- return String(prompt||'').split(/\\r?\\n/).map(x=>x.trim()).filter(Boolean);
+ return String(prompt||'').split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
 }
 function validateIdentification(label,value){
  const v=value.trim();
  if(!v)return 'Questo campo è obbligatorio.';
- if(/email/i.test(label))return /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(v)?'':'Inserisci un indirizzo email valido.';
+ if(/email/i.test(label))return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)?'':'Inserisci un indirizzo email valido.';
  if(/nome|cognome/i.test(label)){
-  return v.length>=2&&v.length<=60&&/^[\\p{L}\\p{M}]+(?:[ '\\u2019-][\\p{L}\\p{M}]+)*$/u.test(v)&&!/(.)\\1{3,}/iu.test(v)?'':'Inserisci un nome valido, usando solo lettere.';
+  return v.length>=2&&v.length<=60&&/^[\p{L}\p{M}]+(?:[ '\u2019-][\p{L}\p{M}]+)*$/u.test(v)&&!/(.)\1{3,}/iu.test(v)?'':'Inserisci un nome valido, usando solo lettere.';
  }
  if(/codice/i.test(label))return /^[A-Za-z0-9-]{4,32}$/.test(v)?'':'Inserisci un codice valido (4-32 lettere o numeri).';
- return v.length>=2&&v.length<=150&&!/(.)\\1{7,}/iu.test(v)?'':'Inserisci una risposta valida.';
+ return v.length>=2&&v.length<=150&&!/(.)\1{7,}/iu.test(v)?'':'Inserisci una risposta valida.';
 }
 function renderQuestion(q,number,container){
  const old=answerMap.get(q.id);
@@ -80,34 +80,40 @@ function renderQuestion(q,number,container){
   const fields=identificationFields(q.prompt);
   let values={};
   try{const parsed=JSON.parse(old?.answer||'');if(parsed&&typeof parsed==='object'&&!Array.isArray(parsed))values=parsed;}catch{
-   String(old?.answer||'').split(/\\r?\\n/).forEach(line=>{const i=line.indexOf(':');if(i>0)values[line.slice(0,i).trim()]=line.slice(i+1).trim()});
+   String(old?.answer||'').split(/\r?\n/).forEach(line=>{const i=line.indexOf(':');if(i>0)values[line.slice(0,i).trim()]=line.slice(i+1).trim()});
   }
-  if(!fields.length){fields.push('Identificazione');}
-  const steps=fields.map((label,i)=>({label,value:String(values[label]??''),index:i}));
-  container.innerHTML='<div class="question"><div id="identStep"></div><div class="row"><button type="button" class="secondary" id="identBack" hidden>INDIETRO</button><button type="button" id="identNext">AVANTI</button></div><span class="status" id="state-'+q.id+'">'+(old?'Risposte precedenti caricate.':'Completa un campo alla volta.')+'</span></div>';
+  if(!fields.length)fields.push('Identificazione');
+  const steps=fields.map(label=>({label,value:String(values[label]??'')}));
+  container.innerHTML='<div class="question"><div id="identStep"></div><div class="row"><button type="button" class="secondary" id="identBack" hidden>INDIETRO</button><button type="button" id="identNext">AVANTI</button></div><span class="status" id="state-'+q.id+'">Completa un campo alla volta.</span></div>';
+  container.dataset.complete=String(steps.every(s=>!validateIdentification(s.label,s.value)));
   let current=0;
-  if(steps.every(s=>!validateIdentification(s.label,s.value))) $('state-'+q.id).textContent='Identificazione completata e salvata.';
+  if(container.dataset.complete==='true')$('state-'+q.id).textContent='Identificazione completata e salvata.';
   const draw=()=>{
-   const step=steps[current];
-   const progress=Math.round((current+1)/steps.length*100);
+   const step=steps[current],progress=Math.round((current+1)/steps.length*100);
    $('identStep').innerHTML='<p class="muted">PASSAGGIO '+(current+1)+' DI '+steps.length+' · '+progress+'%</p><div style="height:6px;background:#292d38;border-radius:8px;overflow:hidden;margin:12px 0 22px"><div style="height:6px;width:'+progress+'%;background:#a51e35"></div></div><h3>'+esc(step.label)+'</h3><input id="identValue" type="text" maxlength="150" autocomplete="off" value="'+esc(step.value)+'" placeholder="Scrivi qui..." style="width:100%;padding:14px;background:#090b10;border:1px solid #363b48;border-radius:7px;color:white;font:inherit">';
    $('identBack').hidden=current===0;
    $('identNext').textContent=current===steps.length-1?'COMPLETA IDENTIFICAZIONE':'AVANTI';
-   $('identValue').addEventListener('input',e=>{step.value=e.target.value;});
+   $('identValue').addEventListener('input',e=>{
+    step.value=e.target.value;
+    container.dataset.complete=String(steps.every(s=>!validateIdentification(s.label,s.value)));
+    updateQuestionAccess();
+   });
    $('identValue').addEventListener('keydown',e=>{if(e.key==='Enter')$('identNext').click()});
    updateQuestionAccess();
   };
   $('identBack').onclick=()=>{if(current>0){current--;draw()}};
   $('identNext').onclick=async()=>{
-   const input=$('identValue');steps[current].value=input.value;
+   steps[current].value=$('identValue').value;
    const problem=validateIdentification(steps[current].label,steps[current].value);
-   if(problem){$('state-'+q.id).textContent=problem;input.focus();return}
+   if(problem){$('state-'+q.id).textContent=problem;$('identValue').focus();return}
    const data=Object.fromEntries(steps.map(s=>[s.label,s.value.trim()]));
+   $('identNext').disabled=true;
    const {error}=await db.from('dominus_answers').upsert({user_id:user.id,question_id:q.id,answer:JSON.stringify(data),updated_at:new Date().toISOString()},{onConflict:'user_id,question_id'});
+   $('identNext').disabled=false;
    if(error){$('state-'+q.id).textContent='Errore di salvataggio: '+error.message;return}
    answerMap.set(q.id,{question_id:q.id,answer:JSON.stringify(data)});
    if(current<steps.length-1){current++;draw();$('state-'+q.id).textContent='Campo salvato.';}
-   else{$('state-'+q.id).textContent='Identificazione completata e salvata.';updateQuestionAccess();}
+   else{container.dataset.complete='true';$('state-'+q.id).textContent='Identificazione completata e salvata.';updateQuestionAccess();}
   };
   draw();
   return;
@@ -116,8 +122,8 @@ function renderQuestion(q,number,container){
 }
 let answerMap=new Map();
 function updateQuestionAccess(){
- const panel=$('identification');
- const complete=!panel.querySelector('#identNext')||$('state-'+(panel.querySelector('[id^="state-"]')?.id||'').replace('state-',''))?.textContent==='Identificazione completata e salvata.';
+ const identification=$('identification');
+ const complete=!identification.querySelector('#identNext')||identification.dataset.complete==='true';
  $('questions').classList.toggle('hidden',!complete);
  $('questionLock').classList.toggle('hidden',complete);
 }
@@ -127,28 +133,22 @@ async function loadQuestions(){
   db.from('dominus_answers').select('question_id,answer,updated_at').eq('user_id',user.id)
  ]);
  if(qe||ae){note('Errore nel caricamento: '+(qe||ae).message);return}
- const visibleQs = qs;
- answerMap=new Map(answers.map(a=>[a.question_id,a]));
+ const visibleQs=qs||[];
+ answerMap=new Map((answers||[]).map(a=>[a.question_id,a]));
  const identification=visibleQs.filter(q=>q.is_identification);
  const regular=visibleQs.filter(q=>!q.is_identification);
  $('identification').innerHTML='';
  $('questions').innerHTML='';
- if(identification.length){
-  identification.forEach(q=>renderQuestion(q,0,$('identification')));
- }else{
-  $('identificationPanel').classList.add('hidden');
- }
- if(!regular.length){$('questions').innerHTML='<p class="muted">Non ci sono altre domande assegnate.</p>';}
+ if(identification.length)identification.forEach(q=>renderQuestion(q,0,$('identification')));
+ else{$('identificationPanel').classList.add('hidden');$('identification').dataset.complete='true';}
+ if(!regular.length)$('questions').innerHTML='<p class="muted">Non ci sono altre domande assegnate.</p>';
  regular.forEach((q,i)=>renderQuestion(q,i+1,$('questions')));
  $('app').querySelectorAll('[data-answer]').forEach(area=>area.addEventListener('input',()=>{
-  const qid=area.dataset.answer;const state=$('state-'+qid);state.textContent='Modifica in corso, salvataggio tra un istante...';
+  const qid=area.dataset.answer,state=$('state-'+qid);
+  state.textContent='Modifica in corso, salvataggio tra un istante...';
   clearTimeout(timers.get(qid));timers.set(qid,setTimeout(()=>saveAnswer(qid,null),850));
  }));
  $('app').querySelectorAll('[data-save]').forEach(btn=>btn.onclick=async()=>{const qid=btn.dataset.save;clearTimeout(timers.get(qid));await saveAnswer(qid,btn)});
- updateQuestionAccess();
-  clearTimeout(timers.get(qid));timers.set(qid,setTimeout(()=>saveAnswer(qid,null),850));
- }));
- $('app').querySelectorAll('[data-save]').forEach(btn=>btn.onclick=async()=>{const qid=btn.dataset.save;clearTimeout(timers.get(qid));await saveAnswer(qid,btn);updateQuestionAccess()});
  updateQuestionAccess();
 }
 async function start(){
