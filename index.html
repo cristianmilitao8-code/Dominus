@@ -120,6 +120,43 @@ function renderQuestion(q,number,container){
  }
  container.insertAdjacentHTML('beforeend','<div class="question"><h3>'+number+'. '+esc(q.prompt)+'</h3><textarea maxlength="5000" data-answer="'+q.id+'" placeholder="Scrivi qui la tua risposta...">'+esc(old?.answer||'')+'</textarea><div class="row"><button type="button" class="secondary" data-save="'+q.id+'">SALVA ORA</button><span class="status" id="state-'+q.id+'">'+(old?'Risposta già salvata.':'Le modifiche si salvano automaticamente.')+'</span></div></div>');
 }
+
+function renderRegularWizard(questions){
+ const container=$('questions');
+ if(!questions.length){container.innerHTML='<p class="muted">Non ci sono altre domande assegnate.</p>';return}
+ let current=0;
+ container.classList.remove('hidden');
+ const draw=()=>{
+  const q=questions[current],old=answerMap.get(q.id),progress=Math.round((current+1)/questions.length*100);
+  container.innerHTML='<div class="question"><p class="muted">DOMANDA '+(current+1)+' DI '+questions.length+' · '+progress+'%</p><div style="height:6px;background:#292d38;border-radius:8px;overflow:hidden;margin:12px 0 22px"><div style="height:6px;width:'+progress+'%;background:#a51e35"></div></div><h3>'+esc(q.prompt)+'</h3><textarea maxlength="5000" data-answer="'+q.id+'" placeholder="Scrivi qui quello che senti...">'+esc(old?.answer||'')+'</textarea><div class="row"><button type="button" class="secondary" id="regularBack" '+(current===0?'hidden':'')+'>INDIETRO</button><button type="button" id="regularNext">'+(current===questions.length-1?'COMPLETA':'AVANTI')+'</button></div><span class="status" id="state-'+q.id+'">'+(old?'Risposta già salvata. Le modifiche vengono salvate automaticamente.':'Scrivi con calma. La risposta viene salvata automaticamente.')+'</span></div>';
+  const area=container.querySelector('[data-answer="'+q.id+'"]');
+  area.addEventListener('input',()=>{
+   const state=$('state-'+q.id);state.textContent='Salvataggio automatico...';
+   clearTimeout(timers.get(q.id));
+   timers.set(q.id,setTimeout(async()=>{await saveAnswer(q.id,null)},850));
+  });
+  $('regularBack').onclick=()=>{
+   clearTimeout(timers.get(q.id));
+   if(area.value.trim())saveAnswer(q.id,null);
+   if(current>0){current--;draw()}
+  };
+  $('regularNext').onclick=async()=>{
+   clearTimeout(timers.get(q.id));
+   if(!area.value.trim()){$('state-'+q.id).textContent='Scrivi una risposta prima di continuare.';area.focus();return}
+   const next=$('regularNext');next.disabled=true;
+   const saved=await saveAnswer(q.id,null);
+   next.disabled=false;
+   if(!saved)return;
+   answerMap.set(q.id,{question_id:q.id,answer:area.value});
+   if(current<questions.length-1){current++;draw()}
+   else{
+    container.innerHTML='<div class="question"><h3>HAI COMPLETATO QUESTA SEZIONE.</h3><p class="muted">Le tue tre risposte sono state salvate. Puoi riaprire il tuo link per rileggerle e modificarle.</p><span class="status">Questionario salvato.</span></div>';
+   }
+  };
+ };
+ draw();
+}
+
 let answerMap=new Map();
 function updateQuestionAccess(){
  const identification=$('identification');
@@ -142,13 +179,8 @@ async function loadQuestions(){
  if(identification.length)identification.forEach(q=>renderQuestion(q,0,$('identification')));
  else{$('identificationPanel').classList.add('hidden');$('identification').dataset.complete='true';}
  if(!regular.length)$('questions').innerHTML='<p class="muted">Non ci sono altre domande assegnate.</p>';
- regular.forEach((q,i)=>renderQuestion(q,i+1,$('questions')));
- $('app').querySelectorAll('[data-answer]').forEach(area=>area.addEventListener('input',()=>{
-  const qid=area.dataset.answer,state=$('state-'+qid);
-  state.textContent='Modifica in corso, salvataggio tra un istante...';
-  clearTimeout(timers.get(qid));timers.set(qid,setTimeout(()=>saveAnswer(qid,null),850));
- }));
- $('app').querySelectorAll('[data-save]').forEach(btn=>btn.onclick=async()=>{const qid=btn.dataset.save;clearTimeout(timers.get(qid));await saveAnswer(qid,btn)});
+ renderRegularWizard(regular);
+
  updateQuestionAccess();
 }
 async function start(){
