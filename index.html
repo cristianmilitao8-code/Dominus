@@ -150,7 +150,7 @@ function renderRegularWizard(questions){
    answerMap.set(q.id,{question_id:q.id,answer:area.value});
    if(current<questions.length-1){current++;draw()}
    else{
-    container.innerHTML='<div class="question"><h3>HAI COMPLETATO QUESTA SEZIONE.</h3><p class="muted">Le tue tre risposte sono state salvate. Puoi riaprire il tuo link per rileggerle e modificarle.</p><span class="status">Questionario salvato.</span></div>';
+    container.innerHTML='<div class="question"><h3>HAI COMPLETATO QUESTA SEZIONE.</h3><p class="muted">Le tue tre risposte sono state salvate. Puoi rileggerle e modificarle quando vuoi.</p><button type="button" id="editRegularAnswers" class="secondary">MODIFICA LE RISPOSTE</button><span class="status">Questionario salvato.</span></div>';$('editRegularAnswers').onclick=()=>{current=0;draw()};
    }
   };
  };
