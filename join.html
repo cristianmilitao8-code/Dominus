@@ -1,39 +1,171 @@
 <!doctype html>
-<html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>DOMINUS | Invito</title>
+<html lang="it">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DOMINUS | Identificazione</title>
 <style>
-*{box-sizing:border-box}body{margin:0;min-height:100vh;background:#08090d;color:#f4f4f6;font:15px Arial;display:grid;place-items:center;padding:22px}main{width:min(430px,100%);text-align:center}h1{font-size:42px;letter-spacing:8px;margin:0}small{display:block;color:#b3263c;letter-spacing:3px;margin:12px 0 42px}h2{font-size:22px;letter-spacing:2px}p{color:#a7a9b2;line-height:1.6}button{width:100%;padding:16px;margin-top:12px;background:#292d38;color:white;border:0;border-radius:7px;font-weight:bold;letter-spacing:1px;cursor:pointer}#msg{color:#e2b2ba;margin-top:22px;overflow-wrap:anywhere}
-</style></head><body><main><h1>DOMINUS</h1><small>INVITO PERSONALE</small><h2>IL TUO QUESTIONARIO</h2><p id="intro">Verifica del link personale in corso...</p><button id="adminLogout" hidden>ESCI DALL'ACCOUNT AMMINISTRATORE</button><p id="msg"></p></main>
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:#08090d;color:#f4f4f6;font:15px Arial;display:grid;place-items:center;padding:22px}
+main{width:min(430px,100%);text-align:center}
+h1{font-size:42px;letter-spacing:8px;margin:0}
+.brand{display:block;color:#b3263c;letter-spacing:3px;margin:12px 0 42px}
+h2{font-size:22px;letter-spacing:2px}
+p{color:#a7a9b2;line-height:1.6}
+input{width:100%;padding:15px;margin:8px 0;background:#15171e;border:1px solid #383943;border-radius:7px;color:white;font:inherit}
+input:focus{outline:none;border-color:#a51e35}
+button{width:100%;padding:16px;margin-top:12px;background:#a51e35;color:white;border:0;border-radius:7px;font-weight:bold;letter-spacing:1px;cursor:pointer}
+button:disabled{opacity:.55;cursor:wait}
+button.secondary{background:#292d38}
+#msg{color:#e2b2ba;margin-top:22px;overflow-wrap:anywhere;min-height:24px}
+.hidden{display:none!important}
+.hint{font-size:13px;color:#8f929d}
+</style>
+</head>
+<body>
+<main>
+<h1>DOMINUS</h1>
+<small class="brand">IDENTIFICAZIONE PERSONALE</small>
+<h2 id="heading">CREA IL TUO ACCOUNT</h2>
+<p id="intro">Inserisci email e password. Ti invieremo un codice di verifica di 6 cifre.</p>
+
+<form id="signupForm">
+<input id="email" type="email" placeholder="Indirizzo email" autocomplete="email" required>
+<input id="password" type="password" placeholder="Crea una password (almeno 8 caratteri)" autocomplete="new-password" minlength="8" required>
+<button id="signupBtn" type="submit">REGISTRATI E INVIA IL CODICE</button>
+</form>
+
+<form id="otpForm" class="hidden">
+<input id="otp" type="text" inputmode="numeric" autocomplete="one-time-code" placeholder="Codice ricevuto via email" maxlength="6" pattern="[0-9]{6}" required>
+<button id="verifyBtn" type="submit">VERIFICA CODICE</button>
+<button id="resendBtn" class="secondary" type="button">INVIA DI NUOVO IL CODICE</button>
+</form>
+
+<button id="logoutBtn" class="secondary hidden" type="button">ESCI DALL'ACCOUNT</button>
+<p id="msg"></p>
+<p class="hint">Il codice serve a confermare il tuo indirizzo email. Non comunicarlo a nessuno.</p>
+</main>
+
 <script type="module">
 import {createClient} from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
-const URL='https://miqdferawseljirubpvr.supabase.co',KEY='sb_publishable_JNqRccYBM8q8jr6TBcEtZQ_MJ5SFf3R';
-const db=createClient(URL,KEY);const token=new URLSearchParams(location.search).get('token');const $=id=>document.getElementById(id);
-function msg(t){$('msg').textContent=t}
-async function call(action){
+const URL='https://miqdferawseljirubpvr.supabase.co';
+const KEY='sb_publishable_JNqRccYBM8q8jr6TBcEtZQ_MJ5SFf3R';
+const db=createClient(URL,KEY);
+const token=new URLSearchParams(location.search).get('token');
+const $=id=>document.getElementById(id);
+let pendingEmail='';
+let invitationEmail=null;
+
+function msg(text){$('msg').textContent=text}
+function showOtp(){
+ $('signupForm').classList.add('hidden');
+ $('otpForm').classList.remove('hidden');
+ $('heading').textContent='VERIFICA LA TUA EMAIL';
+ $('intro').textContent='Abbiamo inviato un codice di 6 cifre a '+pendingEmail+'. Inseriscilo qui sotto per attivare il tuo account.';
+ $('otp').focus();
+}
+async function callInvite(action){
  const {data:{session}}=await db.auth.getSession();
  const headers={'Content-Type':'application/json','apikey':KEY};
  if(session?.access_token)headers.Authorization='Bearer '+session.access_token;
- const res=await fetch(URL+'/functions/v1/dominus-invite',{method:'POST',headers,body:JSON.stringify({token,action})});
- const body=await res.json();if(!res.ok)throw new Error(body.error||'Errore durante la verifica del link.');return body;
+ const res=await fetch(URL+'/functions/v1/dominus-invite',{
+  method:'POST',headers,body:JSON.stringify({token,action})
+ });
+ const body=await res.json();
+ if(!res.ok)throw new Error(body.error||'Errore durante la verifica del link personale.');
+ return body;
 }
+async function finishRegistration(){
+ msg('Codice verificato. Stiamo attivando il tuo invito...');
+ const result=await callInvite('request');
+ if(result.status!=='approved')throw new Error('Non è stato possibile attivare il questionario.');
+ msg('Identificazione completata. Apertura del questionario...');
+ location.replace('index.html');
+}
+
 async function init(){
- if(!token){$('intro').textContent='Il link è incompleto.';return}
+ if(!token||!/^[0-9a-f-]{36}$/i.test(token)){
+  $('intro').textContent='Il link personale è incompleto o non valido.';
+  $('signupForm').classList.add('hidden');
+  return;
+ }
  try{
-  await call('inspect');
-  const {data:{session}}=await db.auth.getSession();
-  if(session){
-   const {data:role}=await db.from('user_roles').select('role').eq('user_id',session.user.id).maybeSingle();
-   if(role?.role==='admin'){$('intro').textContent='Hai aperto il link con l’account amministratore. Esci dall’account admin per continuare.';$('adminLogout').hidden=false;return}
-  }else{
-   $('intro').textContent='Stiamo preparando il tuo accesso. Non devi inserire email o password.';
-   const {error}=await db.auth.signInAnonymously({options:{data:{dominus_invite_token:token}}});
-   if(error)throw new Error(error.message);
+  const invitation=await callInvite('inspect');
+  invitationEmail=invitation.email||null;
+  if(invitation.accepted){
+   const {data:{user}}=await db.auth.getUser();
+   if(user){
+    const result=await callInvite('request');
+    if(result.status==='approved'){location.replace('index.html');return}
+   }
+   throw new Error('Questo invito è già stato utilizzato. Contatta l’amministratore.');
   }
-  $('intro').textContent='Link verificato. Caricamento delle tue domande...';
-  const result=await call('request');
-  if(result.status!=='approved')throw new Error('Non è stato possibile attivare il questionario.');
-  location.replace('index.html');
- }catch(e){$('intro').textContent='Non è stato possibile aprire il questionario.';msg(e.message)}
+  if(invitationEmail){
+   $('email').value=invitationEmail;
+   $('email').readOnly=true;
+   $('intro').textContent='Questo invito è associato a '+invitationEmail+'. Crea una password: ti invieremo un codice di verifica.';
+  }
+  const {data:{user}}=await db.auth.getUser();
+  if(user?.app_metadata?.provider==='anonymous'){
+   await db.auth.signOut();
+  }else if(user){
+   const {data:role}=await db.from('user_roles').select('role').eq('user_id',user.id).maybeSingle();
+   if(role?.role==='admin'){
+    $('signupForm').classList.add('hidden');
+    $('logoutBtn').classList.remove('hidden');
+    msg('Sei collegato come amministratore. Esci dall’account admin per registrare un invitato.');
+   }
+  }
+ }catch(error){
+  $('signupForm').classList.add('hidden');
+  msg(error.message);
+ }
 }
-$('adminLogout').onclick=async()=>{await db.auth.signOut();location.reload()};
+$('signupForm').addEventListener('submit',async event=>{
+ event.preventDefault();
+ const email=$('email').value.trim().toLowerCase();
+ const password=$('password').value;
+ if(password.length<8){msg('La password deve contenere almeno 8 caratteri.');return}
+ if(invitationEmail&&email!==invitationEmail.toLowerCase()){msg('Questo invito è destinato a un altro indirizzo email.');return}
+ $('signupBtn').disabled=true;msg('Creazione account e invio del codice in corso...');
+ try{
+  const {data,error}=await db.auth.signUp({
+   email,password,
+   options:{data:{dominus_invite_token:token}}
+  });
+  if(error)throw error;
+  pendingEmail=email;
+  if(data.session&&data.user?.email_confirmed_at){
+   await finishRegistration();
+  }else{
+   showOtp();
+   msg('Registrazione avviata. Controlla la posta in arrivo e anche la cartella spam.');
+  }
+ }catch(error){msg(error.message||'Errore durante la registrazione.')}
+ finally{$('signupBtn').disabled=false}
+});
+$('otpForm').addEventListener('submit',async event=>{
+ event.preventDefault();
+ const code=$('otp').value.trim();
+ if(!/^\d{6}$/.test(code)){msg('Inserisci il codice di 6 cifre.');return}
+ $('verifyBtn').disabled=true;msg('Verifica del codice...');
+ try{
+  const {error}=await db.auth.verifyOtp({email:pendingEmail,token:code,type:'signup'});
+  if(error)throw error;
+  await finishRegistration();
+ }catch(error){msg(error.message||'Codice non valido o scaduto.')}
+ finally{$('verifyBtn').disabled=false}
+});
+$('resendBtn').onclick=async()=>{
+ $('resendBtn').disabled=true;msg('Invio di un nuovo codice...');
+ try{
+  const {error}=await db.auth.resend({type:'signup',email:pendingEmail});
+  if(error)throw error;
+  msg('Nuovo codice inviato. Controlla la posta in arrivo.');
+ }catch(error){msg(error.message||'Non è stato possibile inviare un nuovo codice.')}
+ finally{$('resendBtn').disabled=false}
+};
+$('logoutBtn').onclick=async()=>{await db.auth.signOut();location.reload()};
 init();
-</script></main></body></html>
+</script>
+</body>
+</html>
