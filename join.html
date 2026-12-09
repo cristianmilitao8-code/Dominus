@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>DOMINUS | Accesso all'invito</title>
+<title>DOMINUS | Identificazione</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;min-height:100vh;background:#08090d;color:#f4f4f6;font:15px Arial,sans-serif;display:grid;place-items:center;padding:22px}
@@ -11,22 +11,19 @@ h1{font-size:42px;letter-spacing:8px;margin:0}
 .brand{display:block;color:#b3263c;letter-spacing:3px;margin:12px 0 42px}
 h2{font-size:22px;letter-spacing:2px}
 p{color:#a7a9b2;line-height:1.6}
-button{width:100%;padding:16px;margin-top:18px;background:#a51e35;color:white;border:0;border-radius:7px;font-weight:bold;letter-spacing:1px;cursor:pointer}
-button:disabled{opacity:.55;cursor:wait}
 #msg{color:#e2b2ba;margin-top:22px;overflow-wrap:anywhere;min-height:24px}
-.hidden{display:none!important}
-.hint{font-size:13px;color:#8f929d}
+.spinner{width:28px;height:28px;border:3px solid #363b48;border-top-color:#a51e35;border-radius:50%;margin:24px auto;animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
 </style>
 </head>
 <body>
 <main>
 <h1>DOMINUS</h1>
-<small class="brand">INVITO PERSONALE</small>
-<h2 id="heading">IL TUO ACCESSO È PRONTO</h2>
-<p id="intro">Apri il tuo invito per iniziare l'identificazione preparata dall'amministratore. Dopo passerai direttamente al questionario.</p>
-<button id="startBtn" type="button" disabled>CARICAMENTO INVITO...</button>
-<p id="msg">Verifica del link personale in corso...</p>
-<p class="hint">Non servono email, password o codici di verifica.</p>
+<small class="brand">IDENTIFICAZIONE PERSONALE</small>
+<h2 id="heading">APERTURA DEL TUO QUESTIONARIO</h2>
+<p id="intro">Stiamo verificando il tuo invito. Tra pochi secondi comparirà direttamente la prima domanda di identificazione.</p>
+<div class="spinner" id="spinner"></div>
+<p id="msg" role="status" aria-live="polite">Verifica del link personale in corso...</p>
 </main>
 <script type="module">
 import {createClient} from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
@@ -48,7 +45,6 @@ async function callInvite(action){
  return body;
 }
 async function enter(){
- const button=$('startBtn');button.disabled=true;msg('Preparazione dell’accesso...');
  try{
   let {data:{user}}=await db.auth.getUser();
   if(user?.app_metadata?.provider!=='anonymous'){
@@ -61,19 +57,21 @@ async function enter(){
    if(error)throw error;
    user=data.user;
   }
-  if(!user)throw new Error('Non è stato possibile avviare la sessione. Riprova.');
+  if(!user)throw new Error('Non è stato possibile avviare la sessione. Riprova ad aprire il link.');
   const result=await callInvite('request');
   if(result.status!=='approved')throw new Error('Il link non è stato attivato. Contatta l’amministratore.');
-  msg('Invito attivato. Apertura dell’identificazione...');
+  msg('Invito verificato. Apertura immediata dell’identificazione...');
   location.replace('index.html');
  }catch(error){
-  msg(error.message||'Errore durante l’apertura del questionario.');
-  button.disabled=false;
-  button.textContent='RIPROVA';
+  $('spinner').style.display='none';
+  $('heading').textContent='ACCESSO NON RIUSCITO';
+  $('intro').textContent='Non è stato possibile aprire il questionario con questo invito.';
+  msg(error.message||'Errore durante l’apertura. Chiedi all’amministratore di verificare il link.');
  }
 }
 async function init(){
  if(!token||!/^[0-9a-f-]{36}$/i.test(token)){
+  $('spinner').style.display='none';
   $('heading').textContent='LINK NON VALIDO';
   $('intro').textContent='Il link personale è incompleto o non valido. Chiedi all’amministratore un nuovo invito.';
   msg('Invito non riconosciuto.');
@@ -83,22 +81,20 @@ async function init(){
   const invitation=await callInvite('inspect');
   if(invitation.accepted){
    const {data:{user}}=await db.auth.getUser();
-   if(user){
-    const result=await callInvite('request');
-    if(result.status==='approved'){location.replace('index.html');return}
-   }
-   throw new Error('Questo invito è già stato utilizzato. Contatta l’amministratore.');
+   if(!user)throw new Error('Questo invito è già stato utilizzato. Contatta l’amministratore.');
+   const result=await callInvite('request');
+   if(result.status!=='approved')throw new Error('Questo invito non è più disponibile.');
+   location.replace('index.html');
+   return;
   }
-  $('startBtn').disabled=false;
-  $('startBtn').textContent='INIZIA IDENTIFICAZIONE';
-  msg('Link valido. Puoi iniziare.');
+  await enter();
  }catch(error){
+  $('spinner').style.display='none';
   $('heading').textContent='INVITO NON DISPONIBILE';
   $('intro').textContent='Questo link potrebbe essere stato revocato, utilizzato o non essere valido.';
   msg(error.message||'Impossibile verificare il link.');
  }
 }
-$('startBtn').addEventListener('click',enter);
 init();
 </script>
 </body>
