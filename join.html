@@ -53,7 +53,9 @@ async function enter(){
     if(role?.role==='admin')throw new Error('Esci prima dal tuo account amministratore per aprire un invito.');
     await db.auth.signOut();
    }
-   const {data,error}=await db.auth.signInAnonymously();
+   const {data,error}=await db.auth.signInAnonymously({
+    options:{data:{dominus_invite_token:token}}
+   });
    if(error)throw error;
    user=data.user;
   }
