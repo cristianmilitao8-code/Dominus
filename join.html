@@ -2,20 +2,17 @@
 <html lang="it">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>DOMINUS | Identificazione</title>
+<title>DOMINUS | Accesso all'invito</title>
 <style>
 *{box-sizing:border-box}
-body{margin:0;min-height:100vh;background:#08090d;color:#f4f4f6;font:15px Arial;display:grid;place-items:center;padding:22px}
-main{width:min(430px,100%);text-align:center}
+body{margin:0;min-height:100vh;background:#08090d;color:#f4f4f6;font:15px Arial,sans-serif;display:grid;place-items:center;padding:22px}
+main{width:min(460px,100%);text-align:center}
 h1{font-size:42px;letter-spacing:8px;margin:0}
 .brand{display:block;color:#b3263c;letter-spacing:3px;margin:12px 0 42px}
 h2{font-size:22px;letter-spacing:2px}
 p{color:#a7a9b2;line-height:1.6}
-input{width:100%;padding:15px;margin:8px 0;background:#15171e;border:1px solid #383943;border-radius:7px;color:white;font:inherit}
-input:focus{outline:none;border-color:#a51e35}
-button{width:100%;padding:16px;margin-top:12px;background:#a51e35;color:white;border:0;border-radius:7px;font-weight:bold;letter-spacing:1px;cursor:pointer}
+button{width:100%;padding:16px;margin-top:18px;background:#a51e35;color:white;border:0;border-radius:7px;font-weight:bold;letter-spacing:1px;cursor:pointer}
 button:disabled{opacity:.55;cursor:wait}
-button.secondary{background:#292d38}
 #msg{color:#e2b2ba;margin-top:22px;overflow-wrap:anywhere;min-height:24px}
 .hidden{display:none!important}
 .hint{font-size:13px;color:#8f929d}
@@ -24,27 +21,13 @@ button.secondary{background:#292d38}
 <body>
 <main>
 <h1>DOMINUS</h1>
-<small class="brand">IDENTIFICAZIONE PERSONALE</small>
-<h2 id="heading">CREA IL TUO ACCOUNT</h2>
-<p id="intro">Inserisci email e password. Ti invieremo un codice di verifica di 6 cifre.</p>
-
-<form id="signupForm">
-<input id="email" type="email" placeholder="Indirizzo email" autocomplete="email" required>
-<input id="password" type="password" placeholder="Crea una password (almeno 8 caratteri)" autocomplete="new-password" minlength="8" required>
-<button id="signupBtn" type="submit">REGISTRATI E INVIA IL CODICE</button>
-</form>
-
-<form id="otpForm" class="hidden">
-<input id="otp" type="text" inputmode="numeric" autocomplete="one-time-code" placeholder="Codice ricevuto via email" maxlength="6" pattern="[0-9]{6}" required>
-<button id="verifyBtn" type="submit">VERIFICA CODICE</button>
-<button id="resendBtn" class="secondary" type="button">INVIA DI NUOVO IL CODICE</button>
-</form>
-
-<button id="logoutBtn" class="secondary hidden" type="button">ESCI DALL'ACCOUNT</button>
-<p id="msg"></p>
-<p class="hint">Il codice serve a confermare il tuo indirizzo email. Non comunicarlo a nessuno.</p>
+<small class="brand">INVITO PERSONALE</small>
+<h2 id="heading">IL TUO ACCESSO È PRONTO</h2>
+<p id="intro">Apri il tuo invito per iniziare l'identificazione preparata dall'amministratore. Dopo passerai direttamente al questionario.</p>
+<button id="startBtn" type="button" disabled>CARICAMENTO INVITO...</button>
+<p id="msg">Verifica del link personale in corso...</p>
+<p class="hint">Non servono email, password o codici di verifica.</p>
 </main>
-
 <script type="module">
 import {createClient} from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 const URL='https://miqdferawseljirubpvr.supabase.co';
@@ -52,17 +35,7 @@ const KEY='sb_publishable_JNqRccYBM8q8jr6TBcEtZQ_MJ5SFf3R';
 const db=createClient(URL,KEY);
 const token=new URLSearchParams(location.search).get('token');
 const $=id=>document.getElementById(id);
-let pendingEmail='';
-let invitationEmail=null;
-
-function msg(text){$('msg').textContent=text}
-function showOtp(){
- $('signupForm').classList.add('hidden');
- $('otpForm').classList.remove('hidden');
- $('heading').textContent='VERIFICA LA TUA EMAIL';
- $('intro').textContent='Abbiamo inviato un codice di 6 cifre a '+pendingEmail+'. Inseriscilo qui sotto per attivare il tuo account.';
- $('otp').focus();
-}
+function msg(value){$('msg').textContent=value}
 async function callInvite(action){
  const {data:{session}}=await db.auth.getSession();
  const headers={'Content-Type':'application/json','apikey':KEY};
@@ -74,23 +47,40 @@ async function callInvite(action){
  if(!res.ok)throw new Error(body.error||'Errore durante la verifica del link personale.');
  return body;
 }
-async function finishRegistration(){
- msg('Codice verificato. Stiamo attivando il tuo invito...');
- const result=await callInvite('request');
- if(result.status!=='approved')throw new Error('Non è stato possibile attivare il questionario.');
- msg('Identificazione completata. Apertura del questionario...');
- location.replace('index.html');
+async function enter(){
+ const button=$('startBtn');button.disabled=true;msg('Preparazione dell’accesso...');
+ try{
+  let {data:{user}}=await db.auth.getUser();
+  if(user?.app_metadata?.provider!=='anonymous'){
+   if(user){
+    const {data:role}=await db.from('user_roles').select('role').eq('user_id',user.id).maybeSingle();
+    if(role?.role==='admin')throw new Error('Esci prima dal tuo account amministratore per aprire un invito.');
+    await db.auth.signOut();
+   }
+   const {data,error}=await db.auth.signInAnonymously();
+   if(error)throw error;
+   user=data.user;
+  }
+  if(!user)throw new Error('Non è stato possibile avviare la sessione. Riprova.');
+  const result=await callInvite('request');
+  if(result.status!=='approved')throw new Error('Il link non è stato attivato. Contatta l’amministratore.');
+  msg('Invito attivato. Apertura dell’identificazione...');
+  location.replace('index.html');
+ }catch(error){
+  msg(error.message||'Errore durante l’apertura del questionario.');
+  button.disabled=false;
+  button.textContent='RIPROVA';
+ }
 }
-
 async function init(){
  if(!token||!/^[0-9a-f-]{36}$/i.test(token)){
-  $('intro').textContent='Il link personale è incompleto o non valido.';
-  $('signupForm').classList.add('hidden');
+  $('heading').textContent='LINK NON VALIDO';
+  $('intro').textContent='Il link personale è incompleto o non valido. Chiedi all’amministratore un nuovo invito.';
+  msg('Invito non riconosciuto.');
   return;
  }
  try{
   const invitation=await callInvite('inspect');
-  invitationEmail=invitation.email||null;
   if(invitation.accepted){
    const {data:{user}}=await db.auth.getUser();
    if(user){
@@ -99,72 +89,16 @@ async function init(){
    }
    throw new Error('Questo invito è già stato utilizzato. Contatta l’amministratore.');
   }
-  if(invitationEmail){
-   $('email').value=invitationEmail;
-   $('email').readOnly=true;
-   $('intro').textContent='Questo invito è associato a '+invitationEmail+'. Crea una password: ti invieremo un codice di verifica.';
-  }
-  const {data:{user}}=await db.auth.getUser();
-  if(user?.app_metadata?.provider==='anonymous'){
-   await db.auth.signOut();
-  }else if(user){
-   const {data:role}=await db.from('user_roles').select('role').eq('user_id',user.id).maybeSingle();
-   if(role?.role==='admin'){
-    $('signupForm').classList.add('hidden');
-    $('logoutBtn').classList.remove('hidden');
-    msg('Sei collegato come amministratore. Esci dall’account admin per registrare un invitato.');
-   }
-  }
+  $('startBtn').disabled=false;
+  $('startBtn').textContent='INIZIA IDENTIFICAZIONE';
+  msg('Link valido. Puoi iniziare.');
  }catch(error){
-  $('signupForm').classList.add('hidden');
-  msg(error.message);
+  $('heading').textContent='INVITO NON DISPONIBILE';
+  $('intro').textContent='Questo link potrebbe essere stato revocato, utilizzato o non essere valido.';
+  msg(error.message||'Impossibile verificare il link.');
  }
 }
-$('signupForm').addEventListener('submit',async event=>{
- event.preventDefault();
- const email=$('email').value.trim().toLowerCase();
- const password=$('password').value;
- if(password.length<8){msg('La password deve contenere almeno 8 caratteri.');return}
- if(invitationEmail&&email!==invitationEmail.toLowerCase()){msg('Questo invito è destinato a un altro indirizzo email.');return}
- $('signupBtn').disabled=true;msg('Creazione account e invio del codice in corso...');
- try{
-  const {data,error}=await db.auth.signUp({
-   email,password,
-   options:{data:{dominus_invite_token:token}}
-  });
-  if(error)throw error;
-  pendingEmail=email;
-  if(data.session&&data.user?.email_confirmed_at){
-   await finishRegistration();
-  }else{
-   showOtp();
-   msg('Registrazione avviata. Controlla la posta in arrivo e anche la cartella spam.');
-  }
- }catch(error){msg(error.message||'Errore durante la registrazione.')}
- finally{$('signupBtn').disabled=false}
-});
-$('otpForm').addEventListener('submit',async event=>{
- event.preventDefault();
- const code=$('otp').value.trim();
- if(!/^\d{6}$/.test(code)){msg('Inserisci il codice di 6 cifre.');return}
- $('verifyBtn').disabled=true;msg('Verifica del codice...');
- try{
-  const {error}=await db.auth.verifyOtp({email:pendingEmail,token:code,type:'signup'});
-  if(error)throw error;
-  await finishRegistration();
- }catch(error){msg(error.message||'Codice non valido o scaduto.')}
- finally{$('verifyBtn').disabled=false}
-});
-$('resendBtn').onclick=async()=>{
- $('resendBtn').disabled=true;msg('Invio di un nuovo codice...');
- try{
-  const {error}=await db.auth.resend({type:'signup',email:pendingEmail});
-  if(error)throw error;
-  msg('Nuovo codice inviato. Controlla la posta in arrivo.');
- }catch(error){msg(error.message||'Non è stato possibile inviare un nuovo codice.')}
- finally{$('resendBtn').disabled=false}
-};
-$('logoutBtn').onclick=async()=>{await db.auth.signOut();location.reload()};
+$('startBtn').addEventListener('click',enter);
 init();
 </script>
 </body>
