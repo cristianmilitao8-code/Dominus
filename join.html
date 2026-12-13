@@ -50,8 +50,12 @@ async function enter(){
   if(user?.app_metadata?.provider!=='anonymous'){
    if(user){
     const {data:role}=await db.from('user_roles').select('role').eq('user_id',user.id).maybeSingle();
-    if(role?.role==='admin')throw new Error('Esci prima dal tuo account amministratore per aprire un invito.');
-    await db.auth.signOut();
+    if(role?.role==='admin'){
+     // Passa dalla sessione admin alla sessione temporanea dell'invitato,
+     // senza terminare le sessioni admin sugli altri dispositivi.
+    }
+    const {error:signOutError}=await db.auth.signOut({scope:'local'});
+    if(signOutError)throw new Error('Non è stato possibile chiudere la sessione amministratore in questo browser. Riprova.');
    }
    const {data,error}=await db.auth.signInAnonymously({
     options:{data:{dominus_invite_token:token}}
