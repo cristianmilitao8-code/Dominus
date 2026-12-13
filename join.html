@@ -67,7 +67,7 @@ async function enter(){
   const result=await callInvite('request');
   if(result.status!=='approved')throw new Error('Il link non è stato attivato. Contatta l’amministratore.');
   msg('Invito verificato. Apertura immediata dell’identificazione...');
-  location.replace('index.html');
+  location.replace('index.html?v=1ea388a');
  }catch(error){
   $('spinner').style.display='none';
   $('heading').textContent='ACCESSO NON RIUSCITO';
@@ -90,7 +90,7 @@ async function init(){
    if(!user)throw new Error('Questo invito è già stato utilizzato. Contatta l’amministratore.');
    const result=await callInvite('request');
    if(result.status!=='approved')throw new Error('Questo invito non è più disponibile.');
-   location.replace('index.html');
+   location.replace('index.html?v=1ea388a');
    return;
   }
   await enter();
