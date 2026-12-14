@@ -53,12 +53,7 @@ button:disabled{opacity:.5;cursor:wait}
   </form>
  </section>
  <section id="app" class="hidden">
-  <div class="panel">
-   <h2>GENERA LINK PERSONALE</h2>
-   <p class="muted">Crea un invito personale e assegna le domande che dovrà compilare il partecipante. La sezione di identificazione viene aggiunta automaticamente.</p>
-   <label for="inviteEmail">EMAIL DEL PARTECIPANTE · FACOLTATIVA</label>
-   <input id="inviteEmail" type="email" maxlength="254" placeholder="nome@esempio.it">
-   <div id="questionList" class="assignment-list"><p class="muted">Caricamento domande...</p></div>
+  <div class="panel" style="text-align:center">
    <button id="createInvite" type="button">GENERA LINK</button>
    <div id="createdLink" class="hidden">
     <p class="status">LINK PERSONALE CREATO</p>
@@ -90,7 +85,7 @@ async function verifyAdmin(){
  }
  $('loginPanel').classList.add('hidden');$('app').classList.remove('hidden');$('logout').classList.remove('hidden');
  note('Accesso amministratore verificato.');
- await Promise.all([loadQuestions(),loadInvites()]);
+ await loadQuestions();
  return true;
 }
 $('loginForm').addEventListener('submit',async event=>{
@@ -103,52 +98,30 @@ $('loginForm').addEventListener('submit',async event=>{
 });
 async function loadQuestions(){
  const {data,error}=await db.from('dominus_questions').select('id,prompt,sort_order,is_active,is_identification').eq('is_active',true).order('sort_order').order('created_at');
- if(error){$('questionList').textContent='Errore caricamento domande: '+error.message;return}
+ if(error){$('createInvite').disabled=true;note('Errore caricamento domande: '+error.message);return}
  questions=data||[];
  const identification=questions.find(q=>q.is_identification);
  identificationId=identification?.id||null;
- const regular=questions.filter(q=>!q.is_identification);
  if(!identificationId){
-  $('questionList').innerHTML='<p class="status">Prima di generare link, l’amministratore deve configurare la sezione di identificazione nel pannello amministratore.</p>';
-  $('createInvite').disabled=true;return;
+  $('createInvite').disabled=true;
+  note('Impossibile generare link: la sezione di identificazione non è configurata.');
+  return;
  }
  $('createInvite').disabled=false;
- $('questionList').innerHTML='<p class="muted">Seleziona le domande da assegnare. L’identificazione è inclusa automaticamente.</p>'+(regular.length?regular.map(q=>'<label class="choice"><input type="checkbox" name="assignedQuestion" value="'+q.id+'" checked><span>'+esc(q.prompt)+'</span></label>').join(''):'<p class="muted">Non ci sono ancora domande attive.</p>');
 }
 function invitePageUrl(token){
  const path=location.pathname;
  const base=path.includes('/v2/')?path.replace(/v2\/generator\.html$/,''):path.replace(/[^/]*$/,'');
  return location.origin+base+'join.html?token='+encodeURIComponent(token);
 }
-async function loadInvites(){
- const {data,error}=await db.from('dominus_invitations').select('id,token,email,created_at,revoked_at,accepted_at').order('created_at',{ascending:false});
- if(error){$('inviteHistory').textContent='Errore caricamento inviti: '+error.message;return}
- if(!data?.length){$('inviteHistory').innerHTML='<p class="muted">Non hai ancora generato link.</p>';return}
- $('inviteHistory').innerHTML=data.map(inv=>{
-  const state=inv.revoked_at?'REVOCATO':inv.accepted_at?'UTILIZZATO':'ATTIVO';
-  const date=inv.created_at?new Date(inv.created_at).toLocaleString('it-IT'):'';
-  return '<div class="invite"><div><strong>'+esc(inv.email||'Invito senza email')+'</strong><div class="status">'+state+(date?' · '+esc(date):'')+'</div></div><div class="link">'+esc(invitePageUrl(inv.token))+'</div>'+(inv.revoked_at?'':'<div><button class="danger" type="button" data-revoke="'+inv.id+'">REVOCA LINK</button></div>')+'</div>';
- }).join('');
- $('inviteHistory').querySelectorAll('[data-revoke]').forEach(button=>button.addEventListener('click',async()=>{
-  if(!confirm('Revocare questo link personale? Un account già creato non verrà eliminato.'))return;
-  button.disabled=true;
-  const {error}=await db.from('dominus_invitations').update({revoked_at:new Date().toISOString()}).eq('id',button.dataset.revoke);
-  if(error){note('Errore durante la revoca: '+error.message);button.disabled=false;return}
-  note('Link revocato. Gli account già creati restano invariati.');
-  await loadInvites();
- }));
-}
 $('createInvite').addEventListener('click',async()=>{
  const button=$('createInvite');button.disabled=true;
  try{
-  const selected=[...document.querySelectorAll('input[name="assignedQuestion"]:checked')].map(input=>input.value);
   if(!identificationId)throw new Error('La sezione di identificazione non è configurata.');
-  if(!selected.length)throw new Error('Seleziona almeno una domanda.');
-  const email=$('inviteEmail').value.trim()||null;
-  if(email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))throw new Error('Inserisci un indirizzo email valido oppure lascia il campo vuoto.');
+  const selected=questions.filter(q=>!q.is_identification).map(q=>q.id);
   const token=crypto.randomUUID();
   note('Creazione del link personale...');
-  const {data:invitation,error}=await db.from('dominus_invitations').insert({token,email,created_by:user.id}).select('id').single();
+  const {data:invitation,error}=await db.from('dominus_invitations').insert({token,email:null,created_by:user.id}).select('id').single();
   if(error)throw new Error('Errore creazione invito: '+error.message);
   const assigned=[identificationId,...selected];
   const {error:assignmentError}=await db.from('dominus_invitation_questions').insert(assigned.map(question_id=>({invitation_id:invitation.id,question_id})));
@@ -159,9 +132,7 @@ $('createInvite').addEventListener('click',async()=>{
   lastCreatedUrl=invitePageUrl(token);
   $('linkValue').textContent=lastCreatedUrl;
   $('createdLink').classList.remove('hidden');
-  $('inviteEmail').value='';
   note('Link creato correttamente con '+assigned.length+' sezioni assegnate.');
-  await loadInvites();
  }catch(error){note(error.message||'Errore imprevisto durante la creazione del link.')}
  finally{button.disabled=false}
 });
