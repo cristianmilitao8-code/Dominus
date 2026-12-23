@@ -72,8 +72,7 @@ async function startPublic(){
   msg('Accesso verificato. Apertura dell’identificazione...');
   location.replace('index.html?v=public-link-1');
  }catch(error){
-  fail('ACCESSO NON RIUSCITO','Non è stato possibile avviare il questionario.',$
-  error);
+  fail('ACCESSO NON RIUSCITO','Non è stato possibile avviare il questionario.',error);
  }
 }
 async function enterLegacyInvite(){
