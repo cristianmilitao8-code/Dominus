@@ -70,7 +70,7 @@ async function startPublic(){
   const result=await callInvite('public-start');
   if(result.status!=='approved')throw new Error('Accesso pubblico non autorizzato.');
   msg('Accesso verificato. Apertura dell’identificazione...');
-  location.replace('index.html?v=public-link-1');
+  location.replace('index.html?v=ef47e03');
  }catch(error){
   fail('ACCESSO NON RIUSCITO','Non è stato possibile avviare il questionario.',error);
  }
@@ -93,7 +93,7 @@ async function enterLegacyInvite(){
   const result=await callInvite('request');
   if(result.status!=='approved')throw new Error('Il link personale non è stato attivato.');
   msg('Invito verificato. Apertura immediata dell’identificazione...');
-  location.replace('index.html?v=public-link-1');
+  location.replace('index.html?v=ef47e03');
  }catch(error){
   fail('ACCESSO NON RIUSCITO','Non è stato possibile aprire il questionario con questo invito.',error);
  }
@@ -111,7 +111,7 @@ async function init(){
     if(!user)throw new Error('Questo invito è già stato utilizzato. Contatta l’amministratore.');
     const result=await callInvite('request');
     if(result.status!=='approved')throw new Error('Questo invito non è più disponibile.');
-    location.replace('index.html?v=public-link-1');
+    location.replace('index.html?v=ef47e03');
     return;
    }
    await enterLegacyInvite();
