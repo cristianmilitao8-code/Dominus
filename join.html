@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>DOMINUS | Identificazione</title>
+<title>DOMINUS | Questionario</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;min-height:100vh;background:#08090d;color:#f4f4f6;font:15px Arial,sans-serif;display:grid;place-items:center;padding:22px}
@@ -19,16 +19,16 @@ p{color:#a7a9b2;line-height:1.6}
 <body>
 <main>
 <h1>DOMINUS</h1>
-<small class="brand">IDENTIFICAZIONE PERSONALE</small>
-<h2 id="heading">APERTURA DEL TUO QUESTIONARIO</h2>
-<p id="intro">Stiamo verificando il tuo invito. Tra pochi secondi comparirà direttamente la prima domanda di identificazione.</p>
+<small class="brand">QUESTIONARIO PERSONALE</small>
+<h2 id="heading">APERTURA DEL QUESTIONARIO</h2>
+<p id="intro">Stiamo preparando il tuo accesso. Tra pochi secondi comparirà la prima schermata di identificazione.</p>
 <div class="spinner" id="spinner"></div>
-<p id="msg" role="status" aria-live="polite">Verifica del link personale in corso...</p>
+<p id="msg" role="status" aria-live="polite">Accesso a DOMINUS in corso...</p>
 </main>
 <script type="module">
 import {createClient} from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 const URL='https://miqdferawseljirubpvr.supabase.co';
-const KEY='sb_publishable_JNqRccYBM8q8jr6TBcEtZQ_MJ5SFf3R';
+const KEY='sb_publishable_JNqRccYBM8q8jr6TBcEtZQ_MJS5Ff3R';
 const db=createClient(URL,KEY);
 const token=new URLSearchParams(location.search).get('token');
 const $=id=>document.getElementById(id);
@@ -41,21 +41,48 @@ async function callInvite(action){
   method:'POST',headers,body:JSON.stringify({token,action})
  });
  const body=await res.json();
- if(!res.ok)throw new Error(body.error||'Errore durante la verifica del link personale.');
+ if(!res.ok)throw new Error(body.error||'Errore durante la verifica del collegamento.');
  return body;
 }
-async function enter(){
+function fail(title,description,error){
+ $('spinner').style.display='none';
+ $('heading').textContent=title;
+ $('intro').textContent=description;
+ msg(error?.message||'Impossibile aprire il questionario. Riprova tra poco.');
+}
+async function startPublic(){
+ try{
+  let {data:{user}}=await db.auth.getUser();
+  if(user){
+   const {data:role,error}=await db.from('user_roles').select('role').eq('user_id',user.id).maybeSingle();
+   if(error)throw error;
+   if(role?.role==='admin'||(!user.is_anonymous&&role?.role!=='member')){
+    const {error:signOutError}=await db.auth.signOut({scope:'local'});
+    if(signOutError)throw new Error('Non è stato possibile chiudere la sessione precedente. Riprova.');
+    user=null;
+   }
+  }
+  if(!user){
+   const {data,error}=await db.auth.signInAnonymously({options:{data:{dominus_access_mode:'public'}}});
+   if(error)throw error;
+   user=data.user;
+  }
+  const result=await callInvite('public-start');
+  if(result.status!=='approved')throw new Error('Accesso pubblico non autorizzato.');
+  msg('Accesso verificato. Apertura dell’identificazione...');
+  location.replace('index.html?v=public-link-1');
+ }catch(error){
+  fail('ACCESSO NON RIUSCITO','Non è stato possibile avviare il questionario.',$
+  error);
+ }
+}
+async function enterLegacyInvite(){
  try{
   let {data:{user}}=await db.auth.getUser();
   if(user?.app_metadata?.provider!=='anonymous'){
    if(user){
-    const {data:role}=await db.from('user_roles').select('role').eq('user_id',user.id).maybeSingle();
-    if(role?.role==='admin'){
-     // Passa dalla sessione admin alla sessione temporanea dell'invitato,
-     // senza terminare le sessioni admin sugli altri dispositivi.
-    }
     const {error:signOutError}=await db.auth.signOut({scope:'local'});
-    if(signOutError)throw new Error('Non è stato possibile chiudere la sessione amministratore in questo browser. Riprova.');
+    if(signOutError)throw new Error('Non è stato possibile chiudere la sessione precedente. Riprova.');
    }
    const {data,error}=await db.auth.signInAnonymously({
     options:{data:{dominus_invite_token:token}}
@@ -65,41 +92,36 @@ async function enter(){
   }
   if(!user)throw new Error('Non è stato possibile avviare la sessione. Riprova ad aprire il link.');
   const result=await callInvite('request');
-  if(result.status!=='approved')throw new Error('Il link non è stato attivato. Contatta l’amministratore.');
+  if(result.status!=='approved')throw new Error('Il link personale non è stato attivato.');
   msg('Invito verificato. Apertura immediata dell’identificazione...');
-  location.replace('index.html?v=1ea388a');
+  location.replace('index.html?v=public-link-1');
  }catch(error){
-  $('spinner').style.display='none';
-  $('heading').textContent='ACCESSO NON RIUSCITO';
-  $('intro').textContent='Non è stato possibile aprire il questionario con questo invito.';
-  msg(error.message||'Errore durante l’apertura. Chiedi all’amministratore di verificare il link.');
+  fail('ACCESSO NON RIUSCITO','Non è stato possibile aprire il questionario con questo invito.',error);
  }
 }
 async function init(){
- if(!token||!/^[0-9a-f-]{36}$/i.test(token)){
-  $('spinner').style.display='none';
-  $('heading').textContent='LINK NON VALIDO';
-  $('intro').textContent='Il link personale è incompleto o non valido. Chiedi all’amministratore un nuovo invito.';
-  msg('Invito non riconosciuto.');
-  return;
- }
- try{
-  const invitation=await callInvite('inspect');
-  if(invitation.accepted){
-   const {data:{user}}=await db.auth.getUser();
-   if(!user)throw new Error('Questo invito è già stato utilizzato. Contatta l’amministratore.');
-   const result=await callInvite('request');
-   if(result.status!=='approved')throw new Error('Questo invito non è più disponibile.');
-   location.replace('index.html?v=1ea388a');
+ if(token){
+  if(!/^[0-9a-f-]{36}$/i.test(token)){
+   fail('LINK NON VALIDO','Il collegamento personale è incompleto o non valido.',new Error('Invito non riconosciuto.'));
    return;
   }
-  await enter();
- }catch(error){
-  $('spinner').style.display='none';
-  $('heading').textContent='INVITO NON DISPONIBILE';
-  $('intro').textContent='Questo link potrebbe essere stato revocato, utilizzato o non essere valido.';
-  msg(error.message||'Impossibile verificare il link.');
+  try{
+   const invitation=await callInvite('inspect');
+   if(invitation.accepted){
+    const {data:{user}}=await db.auth.getUser();
+    if(!user)throw new Error('Questo invito è già stato utilizzato. Contatta l’amministratore.');
+    const result=await callInvite('request');
+    if(result.status!=='approved')throw new Error('Questo invito non è più disponibile.');
+    location.replace('index.html?v=public-link-1');
+    return;
+   }
+   await enterLegacyInvite();
+  }catch(error){
+   fail('INVITO NON DISPONIBILE','Questo collegamento personale potrebbe essere stato revocato, utilizzato o non essere valido.',error);
+  }
+  return;
  }
+ await startPublic();
 }
 init();
 </script>
