@@ -54,6 +54,12 @@ button:disabled{opacity:.5;cursor:wait}
  </section>
  <section id="app" class="hidden">
   <div class="panel">
+   <h2>LINK PUBBLICO · UGUALE PER TUTTI</h2>
+   <p class="muted">Questo è il collegamento pubblico fisso: puoi inviarlo a tutte le persone. Non genera inviti individuali e non modifica i link privati esistenti.</p>
+   <div id="publicLink" class="link"></div>
+   <button id="copyPublicLink" type="button" class="secondary">COPIA LINK PUBBLICO</button>
+  </div>
+  <div class="panel">
    <h2>GENERA LINK PERSONALE</h2>
    <p class="muted">Crea un invito personale e assegna le domande che dovrà compilare il partecipante. La sezione di identificazione viene aggiunta automaticamente.</p>
    <label for="inviteEmail">EMAIL DEL PARTECIPANTE · FACOLTATIVA</label>
@@ -93,6 +99,7 @@ async function verifyAdmin(){
   return false;
  }
  $('loginPanel').classList.add('hidden');$('app').classList.remove('hidden');$('logout').classList.remove('hidden');
+ $('publicLink').textContent=publicPageUrl();
  note('Accesso amministratore verificato.');
  await Promise.all([loadQuestions(),loadInvites()]);
  return true;
@@ -122,6 +129,10 @@ async function loadQuestions(){
 function invitePageUrl(token){
  const base=location.href.split('?')[0].replace(/[^/]*$/,'');
  return base+'join.html?token='+encodeURIComponent(token);
+}
+function publicPageUrl(){
+ const base=location.href.split('?')[0].replace(/[^/]*$/,'');
+ return base+'join.html';
 }
 async function loadInvites(){
  const {data,error}=await db.from('dominus_invitations').select('id,token,email,created_at,revoked_at,accepted_at').order('created_at',{ascending:false});
@@ -167,6 +178,11 @@ $('createInvite').addEventListener('click',async()=>{
   await loadInvites();
  }catch(error){note(error.message||'Errore imprevisto durante la creazione del link.')}
  finally{button.disabled=false}
+});
+$('copyPublicLink').addEventListener('click',async()=>{
+ const url=publicPageUrl();
+ try{await navigator.clipboard.writeText(url);note('Link pubblico copiato negli appunti.')}
+ catch{note('Copia non disponibile. Seleziona e copia il link pubblico mostrato.')}
 });
 $('copyLink').addEventListener('click',async()=>{
  if(!lastCreatedUrl)return;
